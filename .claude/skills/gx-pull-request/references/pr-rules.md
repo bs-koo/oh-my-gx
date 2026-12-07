@@ -19,4 +19,4 @@ gx-pull-request SKILL.md의 Step 2 verify 경고 게이트와 PR 본문의 Audit
 
 - `--background`·`--extra-section` 파일의 `## Audit Summary` 절은 PR 본문 Checklist 앞에 `## Audit Summary`로 싣는다.
 - 그 안의 `기존 실패 N건(이번 변경과 무관): {테스트 ID 목록}` 줄은 요약하거나 빼지 않고 건수와 ID 목록까지 그대로 옮긴다. 리뷰어가 이번 변경과 무관한 실패를 구분하는 근거다.
-- 입력 파일에 그 줄이 없어도 현재 브랜치 state(`.dev/{branch-slug}/state.md`)의 `known-failures`가 1건 이상이면 `## Audit Summary`에 `- 기존 실패 N건(이번 변경과 무관): {테스트 ID, 최대 5개}` 한 줄을 넣는다. Audit Summary 절이 없으면 이 줄만으로 만든다. `known-failures`가 없거나 `[]`면 넣지 않는다.
+- 입력 파일에 그 줄이 없어도 현재 브랜치 state(`.dev/{branch-slug}/state.md`)에 기존 실패로 적힌 테스트가 있으면 `## Audit Summary`에 `- 기존 실패 N건(이번 변경과 무관): {테스트 ID, 최대 5개}` 한 줄을 넣는다. Audit Summary 절이 없으면 이 줄만으로 만든다. 적힌 것이 없으면 넣지 않는다.

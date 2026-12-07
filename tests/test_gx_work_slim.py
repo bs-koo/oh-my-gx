@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / ".claude/skills"
-SLIM = ("gx-verify", "gx-tdd")
+SLIM = ("gx-verify", "gx-tdd", "gx-work")
 LIMIT = 8192
 
 MINIMAL_STATE = """pipeline: gx-tdd
@@ -57,6 +57,10 @@ class SlimSkillTests(unittest.TestCase):
 
     def test_links_in_slim_skills_resolve(self):
         self.assertEqual(broken_links([SKILLS / name for name in SLIM]), [])
+
+    def test_other_skills_do_not_point_to_removed_files(self):
+        everything = sorted(path for path in SKILLS.glob("gx-*") if path.is_dir())
+        self.assertEqual(broken_links(everything, only=("gx-tdd/", "gx-work/", "gx-verify/")), [])
 
 
 class MinimalStateTests(unittest.TestCase):

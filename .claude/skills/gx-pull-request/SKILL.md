@@ -47,7 +47,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 
 Arguments:
 - 인자 파싱: `--background`·`--extra-section`과 각 값을 먼저 분리하고, 남은 첫 위치 인자를 ARGS[0]로 본다.
-- ARGS[0] (optional): 베이스 브랜치. **주어지면 그 값을 쓰고 아래 자동 감지와 질문을 하지 않는다** — gx-tdd phase-complete처럼 state의 `base`를 넘긴 호출자가 이미 확정한 값이다. 형식·존재 확인은 Step 2에서 한다. 미지정 시 `.claude/config.json` `conventions.baseBranch`가 설정되어 있고 그 브랜치가 있으면(`git rev-parse --verify --quiet <값>` 또는 `origin/<값>`) 묻지 않고 그 값을 쓴다. 설정이 비었거나 브랜치를 찾지 못하면(찾지 못했다고 알린다) 자동 감지:
+- ARGS[0] (optional): 베이스 브랜치. **주어지면 그 값을 쓰고 아래 자동 감지와 질문을 하지 않는다** — 호출자가 이미 확정한 값이다. 형식·존재 확인은 Step 2에서 한다. 미지정 시 `.claude/config.json` `conventions.baseBranch`가 설정되어 있고 그 브랜치가 있으면(`git rev-parse --verify --quiet <값>` 또는 `origin/<값>`) 묻지 않고 그 값을 쓴다. 설정이 비었거나 브랜치를 찾지 못하면(찾지 못했다고 알린다) 자동 감지:
   1. `git branch --list main master develop`로 존재하는 브랜치 확인
   2. 존재하는 브랜치가 **2개 이상**이면 → 다음과 같이 선택을 요청한다:
      ```
@@ -81,7 +81,7 @@ Arguments:
      - Other로 입력된 브랜치명 → 해당 브랜치를 베이스로 사용.
      - "취소" → "베이스 브랜치 미확정으로 PR 생성을 중단합니다." 출력 후 **즉시 종료**.
 - `--background <파일경로>` (optional): Background 섹션에 반영할 비즈니스 맥락 파일. 지정 시 해당 파일을 Read하여 "배경"과 "요구사항"을 Background 섹션에 포함한다. git log 기반 배경과 함께 병합하여 작성.
-- `--extra-section <파일경로>` (optional): Checklist 앞에 삽입할 추가 섹션 파일. 지정 시 해당 파일을 Read하여 요약본을 Checklist 직전에 삽입한다. 파일에 `## Rulings`·`## Deferred` 절이 있으면 요약하지 않고 같은 제목의 절로 항목을 **그대로** 옮긴다 — 판정 목록은 사용자가 되돌릴 근거라 항목이 빠지면 안 된다. (예: Trust Ledger → `## Audit Summary` 섹션 생성). Audit Summary의 `기존 실패 N건(이번 변경과 무관)` 줄과 state `known-failures` 처리는 `references/pr-rules.md`를 따른다.
+- `--extra-section <파일경로>` (optional): Checklist 앞에 삽입할 추가 섹션 파일. 지정 시 해당 파일을 Read하여 요약본을 Checklist 직전에 삽입한다. 파일에 `## Rulings`·`## Deferred` 절이 있으면 요약하지 않고 같은 제목의 절로 항목을 **그대로** 옮긴다 — 판정 목록은 사용자가 되돌릴 근거라 항목이 빠지면 안 된다. (예: 검증 요약 → `## Audit Summary` 섹션 생성). Audit Summary의 `기존 실패 N건(이번 변경과 무관)` 줄 처리는 `references/pr-rules.md`를 따른다.
 
 ## 사전 확인 (반드시 순차 실행)
 

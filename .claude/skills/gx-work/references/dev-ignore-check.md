@@ -2,7 +2,7 @@
 
 `.dev/`는 PRD·설계서·Trust Ledger·state.md·작업 계획(`plan.md`)이 들어가는 **협업 공유 대상**이다. git이 이 경로를 무시하면 `git add -A`가 `.dev` 파일만 소리 없이 빼고 커밋한다. 그러면 팀원은 작업 계획도, 누가 무엇을 착수했는지도 보지 못하고, 같은 작업을 두 사람이 시작하게 된다.
 
-이 절차는 gx-setup, gx-context(작업 계획 저장 전 P-8), gx-tdd(phase-setup Step 6)가 같은 방식으로 실행한다. gx-work는 직접 실행하지 않고, gx-work가 연결한 gx-context·gx-tdd가 수행한다. **git 저장소에서만** 실행한다. svn은 `svn:ignore` 속성으로 따로 다룬다.
+이 절차는 gx-setup과 gx-context(작업 계획 저장 전 P-8)가 같은 방식으로 실행한다. gx-work와 gx-tdd는 직접 실행하지 않는다. **git 저장소에서만** 실행한다. svn은 `svn:ignore` 속성으로 따로 다룬다.
 
 ## 1. 무시 여부 확인
 

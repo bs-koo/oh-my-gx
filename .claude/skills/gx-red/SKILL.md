@@ -53,7 +53,7 @@ NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST
 - 단독 호출: 사용자가 "RED 단계" 또는 "실패 테스트 먼저"를 명시
 - 보조 스킬 체이닝: 단독 RED 실행 후 `oh-my-gx:gx-green`으로 이어지는 경로
 
-> **gx-tdd 파이프라인과의 관계**: `oh-my-gx:gx-tdd`의 phase-implement는 이 스킬을 호출하지 않고 `red-writer` 에이전트를 직접 디스패치한다. 즉 gx-red는 단독 호출 또는 보조 스킬 체이닝 경로 전용이며, 파이프라인 내부의 RGR 사이클 제어·검증은 오케스트레이터가 직접 수행한다.
+> **gx-tdd와의 관계**: `oh-my-gx:gx-tdd`는 이 스킬을 거치지 않고 직접 실패 테스트를 쓰거나 `red-writer` 에이전트에게 맡긴다. gx-red는 단독 호출 또는 보조 스킬 체이닝 전용이다.
 
 ---
 
@@ -224,4 +224,4 @@ green 에이전트가 통과를 위한 최소 코드를 작성합니다.
 
 **위반 시**: 즉시 중단하고 fully-qualified 이름으로 재호출.
 
-현재 태스크의 테스트 실행은 [공통 실행 계약](../gx-tdd/references/test-execution.md)의 focused CLI를 따른다. 테스트 파일을 저장한 뒤 명시 설정 또는 확인된 runner로 해당 파일만 실행하며, 미지원 명령을 전체 테스트로 조용히 바꾸지 않는다.
+현재 태스크의 테스트는 해당 테스트 파일만 실행한다. 명령은 `.claude/config.json` `projectTypes`의 `focusedTest`를 먼저 쓰고, 없으면 프로젝트 `CLAUDE.md`와 빌드 파일에서 확인된 runner로 그 파일만 실행한다. 한 파일만 실행할 방법을 찾지 못하면 전체 테스트로 조용히 바꾸지 말고 알린다.

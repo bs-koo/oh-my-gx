@@ -49,7 +49,7 @@ SKILL.md verify 게이트가 미통과(또는 통과 뒤 코드 변경)로 판�
   - "검증 먼저" → 빌드·스테이징 전에 중단하고 `oh-my-gx:gx-verify`를 안내한다.
   - "위험을 알고 커밋"을 **실제 응답으로 받았을 때만** 토큰을 쓴다. 응답은 지금 받고, 기록은 커밋 실행 Step 5의 `assert-excluded`가 exit 0을 낸 뒤 `git commit` 직전에 인덱스 helper(`index-helper.md`)에 `{"action":"accept-risk","cwd":"<PROJECT_ROOT>"}`를 전달해 한다 — 그 전에 중단·실패하면 토큰이 남지 않는다. helper가 `.dev/{branch-slug}/verify-risk-accepted`에 `tree: <현재 트리 지문 12자>` 한 줄을 쓰고, 훅 G3는 이 트리가 지금 트리와 같으면 다시 묻지 않는다 — 확인은 이 질문 한 번이다. 응답 없이, 또는 helper가 아닌 방법으로 토큰을 쓰지 않는다. helper 실패는 커밋 중단 사유가 아니다(훅이 한 번 더 물을 뿐이다). 수용 뒤 코드가 바뀌면 트리가 달라 훅이 다시 묻는다. 토큰은 helper가 커밋에서 항상 뺀다.
   - auto·dontAsk 모드에서 토큰 없이 실행한 커밋은 훅 G3가 그대로 ask를 낸다(dontAsk는 확인이 필요한 호출을 거부하므로 사실상 막힌다).
-- 진행한 커밋은 결과 보고에 "verify 미통과 커밋"(병합 커밋은 "베이스 병합 커밋")으로 적는다. gx-tdd 진행 중이면 오케스트레이터가 trust-ledger와 PR 본문에 그렇게 기록한다.
+- 진행한 커밋은 결과 보고에 "verify 미통과 커밋"(병합 커밋은 "베이스 병합 커밋")으로 적는다. gx-tdd 진행 중이면 state.md 메모와 PR 본문에도 그렇게 적는다.
 
 ## 취소된 TDD 작업의 커밋 — 양 하네스
 

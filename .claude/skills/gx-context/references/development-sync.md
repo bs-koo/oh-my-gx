@@ -1,6 +1,6 @@
 # 개발 요청의 관련 문서 연결
 
-gx-work·gx-tdd의 구현 전후에 사용하는 좁은 대조 경로다. **정합성 확인은 기본, 문서 쓰기는 필요한 차이만** 수행한다. 전체 context 스캔·등록 인터뷰·계획 재생성을 호출하지 않는다. TDD의 실행 순서·실패 복구는 [document-lifecycle.md](../../gx-tdd/references/document-lifecycle.md)가 소유한다. 단독 gx-context의 전체 등록/동기화 절차와 구별한다.
+개발 요청과 관련된 문서만 좁게 대조하는 경로다. gx-tdd는 이 검사를 기본으로 실행하지 않으며, 문서 정합성을 기계적으로 확인하고 싶을 때 gx-context가 쓴다. **정합성 확인은 기본, 문서 쓰기는 필요한 차이만** 수행한다. 전체 context 스캔·등록 인터뷰·계획 재생성을 호출하지 않는다. 단독 gx-context의 전체 등록/동기화 절차와 구별한다.
 
 ## 입력과 검사 결과
 
@@ -34,7 +34,7 @@ python <설치된 gx-context>/scripts/development.py summary --report <저장한
 - 기존 요청과 의미가 같은 대기/진행 W를 우선 연결한다. 없으면 `.dev/plan.md`의 실제 다음 ID에 이번 범위만 추가한다. 완료/폐기 W, 다른 run·브랜치·충돌 slug를 덮어쓰지 않는다. 기존 ID를 재사용하지 않는다.
 - 필요한 최소 파일은 `context/README.md` 인덱스, `context/<domain>/status.md`의 `ID | 요구사항 | AC | 상태 | PR` 원장, `.dev/plan.md`의 `ID | 작업 | 도메인 | 요구사항 | 의존 | 작업 위치 | 상태` 표다. 기존 파일은 관련 행만 Edit한다. 새 FR은 해당 도메인의 실제 다음 번호를 쓴다. 사용자 요청에서 확인한 AC만 기록한다.
 - 업무 도메인 근거가 없으면 `project`를 이번 기술 요청의 추적용 원장으로 명시한다. 업무 의미·담당자·미래 요구를 추정하지 않는다. glossary·architecture·PROJECTS 전체 작성은 필요하거나 요청받은 경우만 수행한다.
-- **등록 생략**: 핵심 모드(state `mode: core`)이거나 버그 수정 요청(`fix` 브랜치·결함 수정 의도)이면 같은 run의 pre·post inspect에 `--skip-registration`을 준다. 사용자가 "문서에도 등록"을 요청했으면 주지 않는다. 생략하는 것은 `context/README.md`·원장·FR·W행의 **새 생성**뿐이다. 이미 연결된 W행·FR의 상태 갱신은 그대로 한다.
+- **등록 생략**: 버그 수정 요청(`fix` 브랜치·결함 수정 의도)이면 같은 run의 pre·post inspect에 `--skip-registration`을 준다. 사용자가 "문서에도 등록"을 요청했으면 주지 않는다. 생략하는 것은 `context/README.md`·원장·FR·W행의 **새 생성**뿐이다. 이미 연결된 W행·FR의 상태 갱신은 그대로 한다.
 - **고유 형식 문서**: GX 규약 표가 아닌 문서는 config `documentChecks.customFormatPaths`(프로젝트 상대 경로·glob 배열, 없으면 `[]`)에 둔다. 그 문서의 표 형식 불일치와, 그 문서를 읽지 못해 생기는 미배정·원장 부재 오류는 notice로 낮춘다. 그 문서에는 규약 표 행을 추가하지 않는다.
 - **같은 run의 예외**: 이번 범위와 무관한 기존 구조 오류를 사용자 결정 또는 Ruling으로 예외 처리했으면 그 `structural-errors` 문구를 `.dev/<run-id>/document-ruled.json`(`{"run-id": "<run-id>", "items": [문구]}`)에 더하고 같은 run의 이후 inspect에 `--ruled`로 준다. helper는 다른 run의 기록을 거부한다. blockers·의미 충돌·잘못된 지정 W행은 예외 처리 대상이 아니다.
 - 완료 FR의 버그 수정을 등록할 때는 기존 ✅/PR을 보존하고 새 W/현재 AC로 추적한다. 폐기 FR은 명시적인 요구사항 결정 없이 구현하지 않는다. 코드 관측을 요구사항이나 승인으로 승격하지 않는다.

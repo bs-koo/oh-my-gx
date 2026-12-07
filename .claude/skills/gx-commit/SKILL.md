@@ -44,7 +44,7 @@ Arguments:
 - 인자 없음: 타입은 브랜치에서 파싱, 메시지는 변경 내용에서 자동 생성
 - ARGS[0]만: 커밋 메시지로 사용. 타입은 브랜치에서 파싱
 - `--preview` 또는 "커밋 대상 미리보기": 아래 조회 분기로 실행하고 종료한다.
-- `--skip-context-sync`: 커밋 후 context 동기화 질문을 생략한다. context 동기화를 자체 단계로 처리하는 파이프라인(gx-tdd phase-complete)이 전달한다. 플래그는 먼저 분리하며 커밋 메시지로 쓰지 않는다.
+- `--skip-context-sync`: 커밋 후 context 동기화 질문을 생략한다. context 동기화를 자체 단계로 처리하는 호출자(gx-tdd 등)가 전달한다. 플래그는 먼저 분리하며 커밋 메시지로 쓰지 않는다.
 
 **하네스 적응**: 이 문서는 Claude Code 도구명으로 서술한다. 다른 하네스에서 실행 중이면 아래 대응으로 옮겨 수행한다.
 
@@ -78,9 +78,8 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
   - **지문 계산 규약** (훅·gx-verify와 동일): 임시 인덱스에 워킹트리 전체를 `add -A`한 뒤 `.dev`를 인덱스에서 제거하고 `write-tree`한 **트리 해시**(앞 12자)를 `git rev-parse --short HEAD`와 `:`로 이은 값 (스테이징 여부와 무관하도록 트리 해시를 쓴다 — `git diff HEAD`는 신규 파일이 스테이징되면 값이 바뀐다). `.dev/`를 제외하는 이유는 파이프라인 산출물이 코드가 아니며, 포함하면 상태 기록 때마다 지문이 스스로 무효화되기 때문이다. **대조는 트리 성분(콜론 뒤 12자)만 수행한다** — HEAD 성분은 기록·추적용이며, 커밋으로 HEAD가 전진해도 트리가 같으면 일치다. 기록값은 따옴표·공백을 벗긴 값으로 대조한다(빈 값은 지문 없음, 키가 여러 번이면 비어 있지 않은 마지막 값).
   - **Codex 계산 경로**: 설치된 GX 플러그인 루트의 `scripts/codex-fingerprint.py` 존재를 확인하고, `git rev-parse --show-toplevel`로 얻은 소비 프로젝트 절대경로를 `--cwd`에 전달한다. Windows는 확인된 Python 3.10+로 `python "<GX_PLUGIN_ROOT>/scripts/codex-fingerprint.py" --cwd "<PROJECT_ROOT>"`, Linux는 `python3 "$GX_PLUGIN_ROOT/scripts/codex-fingerprint.py" --cwd "$PROJECT_ROOT"`를 실행한다. **exit 0과 stdout의 정확한 한 줄 `^[0-9a-f]+:[0-9a-f]{12}$`**을 확인한 뒤 **트리 성분만** state.md와 대조한다. helper 실패·부재·빈/잘못된 출력이면 커밋 전에 중단한다. Codex에서 임시 인덱스 직접 Git 명령으로 대체하지 않는다. `git add`/`write-tree`가 실제 `.git/objects`에도 쓰기 때문이다. Claude Code는 위 기존 계산을 유지한다.
   - `verify-fingerprint` 필드가 없는 구 세션은 (a)만 판정한다 (하위 호환). `pipeline` 필드가 없거나 다른 값인 state.md(제거된 gx-dev의 레거시 기록 등)에는 적용하지 않는다.
-- 커밋 전 검증은 [공통 테스트 실행 계약](../gx-tdd/references/test-execution.md)을 따른다. 같은 run-id의 최신 verify가 같은 트리 지문·설정·buildOnly 명령·scope의 성공 proof를 제공하면 `reuse`로 확인하고 빌드를 반복하지 않는다. `test-plan-override` 실행 proof도 같다. 검증되지 않은 과거 로그·모델의 기억은 증거가 아니다.
-- 코드·설정·명령·범위가 달라지거나 로그가 변조되면 영향 계획을 다시 계산해 필요한 buildOnly/테스트를 실행한다. 실패·0건·helper 오류는 우회하지 않는다. Gradle `build`에 테스트가 포함되므로 별도 테스트 이후에는 명시된 `buildOnly`를 사용한다. 독립 커밋에 proof가 없으면 같은 계약으로 검증한다.
-- 타임아웃: config.json `timeouts.build`(기본 600000ms, 더 길면 백그라운드 실행 후 완료 대기 — 상세는 위 공통 테스트 실행 계약). 타임아웃을 성공이나 단순 건너뛰기로 처리하지 않는다.
+- 커밋 전 검증: 위 verify 게이트에서 `verify-status: passed`이고 트리 지문이 지금 코드와 같으면 테스트와 빌드를 다시 돌리지 않는다. gx-tdd 기록이 없는 단독 커밋이거나 지문이 다르면 `Skill("oh-my-gx:gx-verify")`와 같은 기준(관련 테스트, 테스트를 포함하지 않는 빌드, 한 번에 하나씩)으로 확인한다. 전체 테스트로 넓히지 않는다. 검증되지 않은 과거 로그나 기억은 근거가 아니다.
+- 실패나 0건 실행은 우회하지 않는다. 시간 초과는 성공이나 건너뛰기로 처리하지 않는다(config `timeouts.build`, 기본 600000ms. 더 길면 백그라운드로 실행하고 기다린다).
 
 ## 타입 파싱
 
