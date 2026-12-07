@@ -27,6 +27,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 - 기본은 검증하고 보고하는 데까지다. 커밋, push, PR은 사용자가 요청했거나 config `workflowDefaults.stopAt`에 정해져 있을 때만 하고, `oh-my-gx:gx-commit`과 `oh-my-gx:gx-pull-request`로 한다. 강제 push는 하지 않는다. SVN은 `svn commit`을 사용자가 직접 실행한다.
 - 테스트와 빌드는 관련된 것만, 한 번에 하나씩 실행한다. 전체 실행은 요청받았거나 범위를 좁힐 수 없을 때만 한다.
 - 서브에이전트를 쓸 때는 `oh-my-gx:` 에이전트를 먼저 고른다(`oh-my-gx:red-writer`, `oh-my-gx:implementer`, `oh-my-gx:reviewer`, `oh-my-gx:researcher` 등).
+- 토큰 절약 설정을 따른다. `.claude/config.json`의 `modelProfile`이 `eco`이거나 요청에 "에코로"·`--eco`가 있으면 서브에이전트를 `model: "sonnet"`으로 부른다(architect만 원래 모델 유지). "표준으로"·`--standard`는 이번 작업만 원래 모델로 돌린다. 프로파일을 묻지 않는다.
 - `--ralph`, "랄프로" 같은 무인 반복 실행 요청은 지원하지 않는다고 알리고 멈춘다. `ralph.lock`이나 `pipeline: gx-ralph` 기록이 있으면 건드리지 않고 알린다.
 
 ## 완료 기준
@@ -83,6 +84,6 @@ current-step: "원인 확인, 수정 전"
 
 ## 옛 옵션
 
-`--core`, `--eco`, `--standard`, `--isolated`, `--phase`, `--handoff`, `--from-plan`은 더 쓰지 않는다. 붙어 있으면 필요 없어졌다고 한 줄로 알리고 목표대로 진행한다. `--phase requirements`, `design`, `review`는 각각 계획만, 설계만, 리뷰만 하라는 뜻으로 받는다. `--resume`은 state.md를 읽고 이어간다.
+`--core`, `--isolated`, `--phase`, `--handoff`, `--from-plan`은 더 쓰지 않는다. 붙어 있으면 필요 없어졌다고 한 줄로 알리고 목표대로 진행한다. `--phase requirements`, `design`, `review`는 각각 계획만, 설계만, 리뷰만 하라는 뜻으로 받는다. `--resume`은 state.md를 읽고 이어간다.
 
 답할 사용자가 없는 실행에서 꼭 필요한 질문이 생기면, 추측으로 진행하지 않고 질문을 state.md에 남기고 멈춘다.
