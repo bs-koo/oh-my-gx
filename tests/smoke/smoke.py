@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
 
-PLUGIN = Path(__file__).resolve().parents[3]
+PLUGIN = Path(__file__).resolve().parents[2]
 FIXTURE = PLUGIN / "tests/fixtures/behavior/node-minimal"
 WORK = Path("D:/Temp/gx-replay/smoke")
 NOTE = "메모: 검토 중인 줄"

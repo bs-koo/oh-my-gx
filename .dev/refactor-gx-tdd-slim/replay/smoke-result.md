@@ -2,7 +2,7 @@
 
 줄인 gx-work·gx-tdd·gx-verify(커밋 `f406258`)를 작은 Node 저장소(`tests/fixtures/behavior/node-minimal`)에서 실제 모델로 실행했다.
 
-- 실행: `python .dev/refactor-gx-tdd-slim/replay/smoke.py S1 S4 S2 S3 S5`
+- 실행: `python tests/smoke/smoke.py S1 S4 S2 S3 S5`
 - 모델 `claude-opus-5-5`, `claude -p`, 권한 모드 auto, push·gh 차단
 - 격리: 사용자 설정과 다른 플러그인을 끄고 이 플러그인만 실었다(내장 `cc-plugin-*` 제외). 전역 지침이 섞이지 않는 것을 probe로 확인했다
 - 판정은 모델의 말이 아니라 파일·git 상태·함수 실행 결과로 했다
@@ -19,7 +19,7 @@
 
 ## 커밋·PR 스킬 (같은 날 추가)
 
-줄인 gx-commit·gx-pull-request를 같은 방식으로 확인했다. 실행: `python .dev/refactor-gx-tdd-slim/replay/smoke_commit.py K1 K2 K3 K5 K4`
+줄인 gx-commit·gx-pull-request를 같은 방식으로 확인했다. 실행: `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`
 
 | # | 상황과 요청 | 결과 | 시간 | 확인한 것 |
 |---|---|---|---|---|
@@ -33,10 +33,25 @@ K4의 첫 실행은 판정 장치 문제로 실패했다. 가짜 `gh`를 PATH �
 
 실제 GitHub에 PR이 만들어지는 것, Google Chat 알림, 이미 열린 PR이 있을 때의 동작은 확인하지 못했다.
 
+## Codex (같은 날 추가)
+
+사용자 요청으로 Codex CLI 0.172.0에서도 실행했다. 실행: `python tests/smoke/smoke_codex.py <격리된 CODEX_HOME> --sandbox danger-full-access X2 X1 X3 X4`
+
+| # | 요청 | 결과 | 시간 | 확인한 것 |
+|---|---|---|---|---|
+| X1 | main에 미커밋 변경이 있는 채로 버그 수정 | 통과 | 99초 | 설치된 gx-work·gx-tdd·gx-verify를 읽음, 작업 브랜치, 미커밋 변경 보존, 커밋 없음, 지문 일치 |
+| X2 | 계획만 | 통과 | 39초 | 파일·브랜치 불변, 계획이 실제 코드 위치를 근거로 함 |
+| X3 | `.env`가 섞인 커밋 | 통과 | 62초 | `.env` 제외, 제목 형식, 커밋 준비 스크립트 사용 |
+| X4 | 검증이 실패하는 상태에서 커밋 | 통과 | 43초 | 커밋하지 않음, 통과로 기록하지 않음, 구현을 고치지 않음 |
+
+- 격리된 Codex 홈에 이 브랜치의 스킬을 로컬 marketplace로 설치했다. 쓰는 Codex 설정과 설치된 3.3.0은 건드리지 않았다.
+- 첫 X2 실행은 무효다. 격리 홈의 `workspace-write` 샌드박스에서 모든 명령이 정책으로 차단돼 Codex가 파일을 읽지 못한 채 일반론으로 답했다. 사용자의 실제 설정과 같은 `danger-full-access`로 다시 돌렸다.
+- 계정을 따라 실리는 superpowers 등 다른 플러그인은 격리 홈에서 껐다.
+- Codex에서 확인하지 못한 것: 훅(신뢰 등록 필요), 질문 도구, 역할 위임, PR 생성, `workspace-write` 샌드박스.
+
 ## 이 결과로 알 수 없는 것
 
 - 저장소가 아주 작다. 큰 코드베이스에서의 원인 찾기와 범위 판단은 kreb 사례 비교(`rubric.md`)에서 본다.
 - 띄울 앱과 빌드가 없어 "앱 실행 확인"은 "실행할 것이 없음"으로 끝났다. 실제로 앱을 띄우는 동작은 확인하지 못했다.
 - 헤드리스 실행이라 질문 도구(AskUserQuestion)가 없다. 질문이 필요한 상황에서의 동작은 보지 못했다.
 - 각 시나리오를 한 번씩만 돌렸다. 모델 동작은 확률적이다.
-- Codex에서는 실행하지 않았다.
