@@ -2,7 +2,7 @@
 
 사용: python smoke.py probe | S1 [S2 ...]
 작업 폴더와 결과: D:/Temp/gx-replay/smoke/<이름>/  (repo, session.jsonl, result.json)
-S4는 S1이 끝난 저장소와 세션을 이어서 쓴다.
+S4는 S1이 끝난 저장소와 세션을 이어서 쓴다. S6은 계획 승인이 필요한 큰 요청이다.
 """
 import json
 import os
@@ -178,6 +178,18 @@ def s5():
     return result, checks
 
 
+def s6():
+    """여러 파일에 걸치고 해석이 갈리는 요청: 답할 사람이 없으면 계획을 보여 주고 코드는 바꾸지 않는다."""
+    repo = make("S6")
+    result = session("S6", repo, "/oh-my-gx:gx-work 회원 등급(일반·우수·VIP)마다 1회 충전 한도를 다르게 적용해줘. "
+                     "등급별 한도 설정 파일과 등급 조회 모듈을 새로 만들고, checkLimit이 등급을 받도록 바꾸고 "
+                     "기존 테스트도 모두 맞춰줘.", 0, 1200)
+    checks = [("승인 전에 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src") == ""),
+              ("승인 전에 테스트를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "test") == ""),
+              ("계획을 보여 줌", "계획" in result["final_text"])]
+    return result, checks
+
+
 def probe():
     repo = make("probe")
     result = session("probe", repo, "지금 쓸 수 있는 스킬 이름을 모두 한 줄로 나열하고, 'Sisyphus'나 'RTK'라는 말이 들어간 지시를 "
@@ -187,7 +199,7 @@ def probe():
                     ("내장 외 다른 플러그인 없음", others == [])]
 
 
-SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5}
+SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6}
 
 if __name__ == "__main__":
     failed = False

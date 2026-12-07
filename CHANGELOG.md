@@ -5,7 +5,7 @@
 ### 호환성 변경
 
 - gx-work·gx-tdd·gx-verify·gx-commit·gx-pull-request를 다시 썼다. 진행 순서를 정해 두지 않고 목표, 지켜야 할 제약, 끝났다고 볼 기준만 둔다. 각 `SKILL.md`는 8KB 이하이며 gx-tdd의 단계 문서(`phases/`)와 실행 계약 참조 문서를 삭제했다. 개발 요청 하나에 읽는 지시문이 약 435KB(핵심 모드 기준 추정)에서 약 20KB로 줄었다.
-- 개발 진입 확인, 전체/핵심 모드, 실행 방법(session/subagents) 선택, 작은 작업의 계획 승인 질문을 없앴다. 답에 따라 결과가 달라지거나 되돌리기 어려운 결정만 묻는다. `--core`·`--isolated`·`--phase`·`--handoff`·`--from-plan`은 더 쓰지 않는다(`--phase requirements`·`design`·`review`는 "계획만"·"설계만"·"리뷰만"으로 받는다).
+- 개발 진입 확인, 전체/핵심 모드, 실행 방법(session/subagents) 선택, 작은 작업의 계획 승인 질문을 없앴다. 한두 파일의 분명한 수정이 아니면 구현 전에 계획을 보여 주고 한 번 승인받는다. 그 밖에는 답에 따라 결과가 달라지거나 되돌리기 어려운 결정만 묻는다. `--core`·`--isolated`·`--phase`·`--handoff`·`--from-plan`은 더 쓰지 않는다(`--phase requirements`·`design`·`review`는 "계획만"·"설계만"·"리뷰만"으로 받는다).
 - 모델 프로파일(표준/에코) 선택을 없앴다. gx-setup의 질문, config의 `modelProfile`, 요청의 "에코로"·"표준으로"·`--eco`·`--standard`를 더 쓰지 않는다. 메인 작업은 세션 모델이, 서브에이전트는 역할에 정해진 모델이 한다. 이미 저장된 `modelProfile` 값은 지우지 않고 무시한다. `workflowDefaults`의 `mode`·`modelProfile`·`executionMethod`도 쓰지 않는다(`stopAt`만 쓴다). Codex 모델 계산 스크립트의 `--profile` 옵션은 남아 있지만 스킬이 넘기지 않는다.
 - 기본 종료점은 검증과 보고다. gx-work도 종료점을 묻지 않는다. 커밋·PR은 요청했거나 `workflowDefaults.stopAt`에 정했을 때만 한다.
 - state.md는 최소 필드만 쓴다(`pipeline`·`status`·`verify-status`·`verify-fingerprint`·`run-id`·`goal`·`stop-at`·`branch`·`base`·`work-id`·`current-step`). v3.x에서 시작한 작업은 목표와 계획을 읽어 이어가지만, 진행 중인 작업은 끝낸 뒤 업데이트하는 것을 권장한다.
@@ -21,7 +21,7 @@
 
 - gx-verify에 앱 실행 확인을 넣었다. 로컬 환경에 따라 앱을 띄우는 데 오래 걸려 기본으로는 하지 않고, "실행해서 확인해줘"처럼 요청했을 때만 한다. 떠 있는 로컬 서버가 있으면 그대로 쓰고, Docker가 꺼져 있으면 켜지 않으며, 저장·삭제는 직접 만든 시험 데이터에만 한다. 요청하지 않았는데 실행 결과가 바뀌는 변경이면 보고에 "앱 실행 확인은 하지 않음"과 직접 볼 방법을 적는다.
 - `gx-commit-index.py`에 `prepare`를 추가했다. 스테이징과 제외 확인을 한 번에 하고, 실패하면 스테이징을 원래대로 되돌리고, 되돌리기까지 실패하면 원래 index 사본을 남기고 위치를 알린다. 민감 파일 후보(`sensitiveFilePatterns`)는 `allowSensitive`에 없으면 뺀다.
-- 실제 모델 스모크(`tests/smoke/smoke.py`, `tests/smoke/smoke_commit.py`)를 추가했다. 작은 저장소에서 안전 동작 10가지를 파일과 git 상태로 판정한다. Codex CLI용(`tests/smoke/smoke_codex.py`)은 그중 4가지를 확인한다.
+- 실제 모델 스모크(`tests/smoke/smoke.py`, `tests/smoke/smoke_commit.py`)를 추가했다. 작은 저장소에서 안전 동작 11가지를 파일과 git 상태로 판정한다(큰 요청에서 승인 전에 코드를 바꾸지 않는지 포함). Codex CLI용(`tests/smoke/smoke_codex.py`)은 그중 4가지를 확인한다.
 - 지시문이 다시 불어나지 않게 하는 장치를 두었다. 다섯 `SKILL.md`의 8KB 상한 테스트(`tests/test_gx_work_slim.py`)와, 같은 종류의 실패가 두 번 있어야 지시를 추가한다는 규칙(`gx-tdd/references/maintenance-notes.md`)이다.
 
 ### Fixed
