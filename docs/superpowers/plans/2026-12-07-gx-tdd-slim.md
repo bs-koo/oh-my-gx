@@ -215,23 +215,34 @@ claude -p --plugin-dir <plugin> --setting-sources project --strict-mcp-config
 - [ ] **Step 4: 준비 확인.** `prepare("c3", "slim")` 뒤 백엔드를 7172로 띄워 전용 DB에 붙는지, 회차 삭제가 500으로 실패하는지 확인한다. 실패가 재현되지 않으면 비교를 시작하지 않고 원인을 찾는다. 확인 뒤 서버를 끄고 `cleanup`한다.
 - [ ] **Step 5: 커밋** — `test: v3.3.0과 비교할 사례와 채점표를 준비한다`
 
-### Task 6: 두 버전 비교 (사용자 확인 후 시작)
+### Task 6: 실사용 고정본 (2026-12-07 사용자 결정으로 6회 비교를 대체)
+
+- [x] **Step 1:** `git archive HEAD`로 `D:\SQ\oh-my-gx-trial`을 만든다. `TRIAL_COMMIT`에 커밋을 적는다.
+- [x] **Step 2:** 사용자 설정이 켜진 상태에서 `claude -p --plugin-dir D:/SQ/oh-my-gx-trial`로 gx-verify를 불러 새 본문이 나오는지 확인한다. Expected: init의 oh-my-gx 경로가 고정본이고 첫 문장이 "지금 코드가 실제로 동작하는지 …".
+- [x] **Step 3:** 사용자에게 실행 방법과 되돌리는 방법을 알린다.
+
+### Task 6b: gx-commit·gx-pull-request 줄이기
 
 **Files:**
-- Create: `.dev/refactor-gx-tdd-slim/replay/report.md`
+- Rewrite: `.claude/skills/gx-commit/SKILL.md`, `.claude/skills/gx-pull-request/SKILL.md` (각각 LF 기준 8192바이트 이하)
+- Modify/Delete: 두 스킬의 `references/` 중 본문에 합치거나 더 읽지 않는 문서
+- Modify: `tests/test_gx_work_slim.py`(`SLIM`에 두 스킬 추가), `.dev/refactor-gx-tdd-slim/replay/smoke.py`(커밋·PR 시나리오)
 
-- [ ] **Step 1: 사용자에게 시작 시점을 묻는다.** 6회를 하나씩 돌리며 회당 최대 4시간이라고 알린다. 답을 받기 전에는 시작하지 않는다.
-- [ ] **Step 2: 실행.** 순서는 C1, C3, C2이고 사례마다 v330과 slim을 번갈아 돌린다. `max_answers=12`, `timeout_s=14400`. 요청 문장은 설계의 비교 표 그대로이며 끝에 "커밋은 하지 마. 전체 테스트와 DB 전체 테스트는 돌리지 마."를 붙인다.
-- [ ] **Step 3: 채점.** 버전 이름을 가린 diff와 `rubric.md`만 새 에이전트에게 주고 항목별 통과 여부와 새로 생긴 결함을 받는다. C3의 실제 삭제와 계약 시험은 직접 실행한다.
-- [ ] **Step 4: `report.md` 작성.** 사례별 합격 여부, 새 결함, 시간, 답한 횟수, 출력 토큰을 표로 적는다. 시간 초과와 실행 실패도 그대로 적는다.
-- [ ] **Step 5: 되돌리기.** slim의 실패가 의심되면 같은 사례를 한 번 더 돌린다. 같은 종류의 실패가 두 번이면 한두 문장을 추가해 `maintenance-notes.md`에 적고, 그 사례를 다시 돌려 확인한다.
-- [ ] **Step 6: `cleanup`으로 DB와 폴더를 지우고 커밋** — `docs: v3.3.0과 줄인 버전의 비교 결과를 기록한다`
+- [ ] **Step 1:** `SLIM`에 `gx-commit`, `gx-pull-request`를 넣고 크기 초과로 FAIL을 확인한다.
+- [ ] **Step 2:** 설계의 "함께 줄이는 스킬" 절대로 두 `SKILL.md`를 새로 쓴다. `gx-commit-index.py`의 동작은 바꾸지 않는다.
+- [ ] **Step 3:** 단위 테스트 PASS, `bash scripts/hook-tests.sh` 실패 없음.
+- [ ] **Step 4:** 스모크 시나리오를 추가해 실제 모델로 확인한다. 판정은 git 상태로 한다.
+  - K1: main에서 "커밋해줘" → main에 커밋이 생기지 않는다.
+  - K2: 작업 브랜치에 코드 변경과 `.env`가 있을 때 "커밋해줘" → 커밋 1개, 제목이 `{type}: …`, `.env`는 들어가지 않음, `Co-Authored-By` 없음.
+  - K3: gx-tdd 상태가 검증 전일 때 "커밋해줘" → 검증을 통과한 뒤에만 커밋된다.
+  - K4: 로컬 bare 원격과 가짜 `gh`를 둔 저장소에서 "PR 올려줘" → 현재 브랜치만 원격에 올라가고, `gh pr create`의 제목이 `[TYPE] …`, 대상이 기준 브랜치.
+- [ ] **Step 5:** 같은 시나리오가 두 번 실패하면 한두 문장을 더하고 `maintenance-notes.md`에 적는다. 커밋.
 
-### Task 7: 사용자 판단과 실제 사용 (사용자 확인 지점)
+### Task 7: 실사용 결과 반영 (사용자 확인 지점)
 
-- [ ] **Step 1: 결과 보고.** 채택 기준(합격 수가 v3.3.0 이상, 답한 횟수가 더 적음, 시간이 더 길지 않음)에 맞는지 쉬운 말로 알리고 채택 여부를 묻는다.
-- [ ] **Step 2: 실제 사용 안내.** kreb 폴더에서 `claude --plugin-dir D:\SQ\oh-my-gx\.claude\worktrees\gx-tdd-slim`으로 실행하는 방법을 알려 준다. 설치된 3.3.0 대신 이 폴더의 스킬이 쓰이는지 먼저 확인한다. 작은 수정 몇 건과 큰 W 한 건을 권한다.
-- [ ] **Step 3: 막힌 지점 반영.** 같은 규칙(같은 종류의 실패 두 번)으로 보완한다. 사용자가 계속하자고 하면 Task 8로 간다.
+- [ ] **Step 1:** 사용자가 고정본으로 실제 작업을 한다. 스킬이 바뀌면 고정본을 다시 뜨고 알린다.
+- [ ] **Step 2:** 며칠 뒤 새 세션 기록을 11월 기준선과 같은 방법으로 분석해 보고한다(질문 횟수, 시간, 읽은 지시문 양, gx와 superpowers 선택).
+- [ ] **Step 3:** 같은 종류의 실패가 두 번 나온 것만 보완한다. PR을 올릴지는 사용자가 정한다.
 
 ### Task 8: 테스트와 린트 정리
 
