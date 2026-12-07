@@ -9,35 +9,22 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".claude/skills/gx-work/references/codex-runtime.md"
 SKILLS = (
     ROOT / ".claude/skills/gx-context/SKILL.md",
-    ROOT / ".claude/skills/gx-tdd/SKILL.md",
 )
-PHASES = tuple((ROOT / f".claude/skills/{skill}/phases").glob("*.md") for skill in ("gx-tdd",))
-PHASES = tuple(path for group in PHASES for path in group)
 INPUT_LABEL = re.compile(
     r"label:\s*[\"'](?:Other(?:로 입력)?|직접 입력|답변 입력|주제 입력)[\"']"
 )
 
 
 def skill_text(path: Path) -> str:
-    if path not in SKILLS:
-        return path.read_text(encoding="utf-8")
     directory = path.parent
-    if path == SKILLS[0]:
-        ordered = (
-            path,
-            directory / "modes/create.md",
-            directory / "modes/from-document.md",
-            directory / "modes/update.md",
-            directory / "modes/sync.md",
-            directory / "modes/plan.md",
-        )
-    else:
-        ordered = (
-            path,
-            directory / "references/intent-routing.md",
-            directory / "references/pipeline-state.md",
-            directory / "references/interaction-contract.md",
-        )
+    ordered = (
+        path,
+        directory / "modes/create.md",
+        directory / "modes/from-document.md",
+        directory / "modes/update.md",
+        directory / "modes/sync.md",
+        directory / "modes/plan.md",
+    )
     return "\n".join(part.read_text(encoding="utf-8") for part in ordered)
 
 
@@ -118,11 +105,10 @@ class CodexQuestionContractTests(unittest.TestCase):
                 self.assertIn("(Recommended)", text)
 
     def test_static_examples_have_valid_question_and_option_counts(self):
-        for path in (*SKILLS, *PHASES):
+        for path in SKILLS:
             examples = list(static_question_shapes(skill_text(path)))
             with self.subTest(path=path):
-                if path in SKILLS:
-                    self.assertGreater(len(examples), 0)
+                self.assertGreater(len(examples), 0)
                 for questions, options in examples:
                     validate_question_shape(questions, options)
 
@@ -143,41 +129,11 @@ class CodexQuestionContractTests(unittest.TestCase):
         self.assertIn("다섯 사실 전체를 다시 보여주고 align 승인을 받지 않는다", contract)
 
     def test_real_choices_do_not_claim_same_question_other_input(self):
-        for path in (*SKILLS, *PHASES):
+        for path in SKILLS:
             text = skill_text(path)
             with self.subTest(path=path):
                 match = re.search(r'(?m)^\s*\{\s*label:[^\n]*description:\s*"Other로', text)
                 self.assertIsNone(match, f"{path}: {match.group(0) if match else ''}")
-
-    def test_phase_correction_waits_before_applying_text(self):
-        paths = (
-            "gx-tdd/phase-requirements.md", "gx-tdd/phase-design.md",
-            "gx-tdd/phase-implement.md",
-        )
-        for name in paths:
-            text = (ROOT / ".claude/skills" / name.replace("/", "/phases/", 1)).read_text(encoding="utf-8")
-            with self.subTest(phase=name):
-                self.assertIn("수정 선택 시 별도 후속 질문", text)
-                self.assertIn("실제 수정 답변을 기다린 뒤", text)
-                self.assertIn("원 질문 UI Other", text)
-                self.assertLess(text.index("실제 수정 답변을 기다린 뒤"), text.index("수정 내용을 반영"))
-
-    def test_dynamic_resume_and_task_routes_keep_all_candidates(self):
-        setup = (ROOT / ".claude/skills/gx-tdd/phases/setup-resume.md").read_text(encoding="utf-8")
-        runtime = RUNTIME.read_text(encoding="utf-8")
-        self.assertIn("pending", setup)
-        self.assertIn("실제 응답을 기록·해제한 뒤 재개", setup)
-        self.assertIn("질문 1~3개", runtime)
-        self.assertIn("선택지 2~3개", runtime)
-        implement = (ROOT / ".claude/skills/gx-tdd/phases/phase-implement.md").read_text(encoding="utf-8")
-        guard = implement.split("### 1.15 태스크 수 가드", 1)[1].split("### 1.2 계획 검토", 1)[0]
-        for route in ("AC 묶어서 재분해", "작업 계획으로 분할", "그대로 진행"):
-            self.assertIn(route, guard)
-        self.assertEqual(guard.count("AskUserQuestion("), 1)
-        self.assertNotIn("무인 루프로 전환", guard)
-        self.assertIn("문서 수정 금지", guard)
-        self.assertIn("이 선택지를 **제외**", guard)
-        self.assertIn("stage/commit/push하지 않는다", guard)
 
     def test_smoke_contract_checks_question_shape(self):
         text = (ROOT / "tests/codex-smoke.md").read_text(encoding="utf-8")

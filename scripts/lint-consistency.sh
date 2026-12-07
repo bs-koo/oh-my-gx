@@ -3,10 +3,10 @@
 # 사용: bash scripts/lint-consistency.sh (어디서 실행하든 저장소 루트 기준으로 동작)
 #
 # 검사 항목:
-#  1. 버전 4중 일치 (.claude-plugin/plugin.json / marketplace.json / .codex-plugin/plugin.json / CHANGELOG)
+#  1. 버전 4중 일치 (.claude-plugin/plugin.json / marketplace.json / .codex-plugin/plugin.json / CHANGELOG) + 태그 이후 변경 시 버전 상승
 #  2. 서브에이전트 도구명 Task 통일 (Agent( 호출 문법·allowed-tools Agent 선언 금지)
-#  3. RGR 드리프트 키워드 (refactor 금지 목록 3파일 일치, green 재호출 상한, 프로젝트 루트 전달)
-#  4. verify 게이트 판별식 키 존재 (rules 2 + 스킬 3 + 훅 1)
+#  3. RGR 드리프트 키워드 (refactor 금지 목록 3파일 일치, green 재호출 상한, 프로젝트 루트 전달, reviewer verdict 블록)
+#  4. verify 게이트 판별식 키 존재 (rules 2 + 스킬 3 + 훅 1) + 지문 계약·계산 규약
 #  5. 디스패치 이름 ↔ agents/ 정의 대조
 #  6. 셸 스크립트 CRLF 금지
 #  7. 훅 스크립트 bash 문법
@@ -14,31 +14,22 @@
 #  9. gx-humanizer 에이전트 접두사 (bare humanizer-* 금지)
 # 10. force-push deny 패턴 bare 형태 커버 (settings.json)
 # 11. 제거된 Ralph 배포 자산과 레거시 실행 차단 계약
-# 12. gx-work 단일 진입·배포·종료점 계약
-# 13. gx-tdd CORE 모드 계약 (RGR·G-W-T 게이트 유지·긴급 감사·구 버전 방어·폐지 모드 잔존 금지)
-# 14. 모델 프로파일(standard/eco) 계약 (config 키·기록 규칙·eco 오버라이드·결정 로직·setup 단계)
-# 15. 번들 경로 규약(하네스 중립 상대경로) + config.json 부트스트랩 (v1.19.0, 상대경로 전환)
-# 16. context 변경 승인·종료점 + 단일 진입점 형제 스킬 호출
-# 17. force-push 훅 가드 G4 (v1.19.0)
-# 18. SVN .dev/.active 포인터 계약 (producer·consumer·폴백) (v1.19.0)
-# 19. 엣지케이스 조사 스킬 교체 + humanizer 영어 P1 치트시트(E2/E5/E6)
-# 20. 언어 중립화 projectTypes SSOT 계약 (v1.21.0)
-# 21. .dev 협업 공유 계약 (v1.21.0)
-# 22. 리뷰 후속 v1.21.1 계약 (사용자 문서·경계 밖 소비 지점)
-# 23. 프론트엔드 테스트 규약 계약 (셀렉터 3중 동기·레이어 하네스 게이트·표현 속성 배제·UI 안티패턴)
-# 24. 하네스·복수 타입 검증 계약 (등록 검증·복합 타입·프론트 힌트·복수 명령 실행·헤드리스 처리·구축 가이드)
-# 25. 작업 계획(.dev/plan.md) 계약 — --work 인자·읽기·갱신·커밋 규칙의 3지점 문구 대조
-# 26. implement report 계약 (report 경로·4-status)
-# 27. security_verdict fail-closed 계약 (집계 부재 판별·재호출·헤드리스 BLOCKED·원장 기록)
-# 28. 리뷰 발견 단계 커버리지 계약 (커버리지 지시 존재·보고 개수 상한 금지·보안 보고 표현)
-# 29. 외부 반복 실행기와 전용 CI 제거
-# 30. Codex 훅 배치·실측 계약 (수동 배치 절차·미검증 항목 체크리스트)
-# 31. 린트 번호 크로스레퍼런스 정합 (문서가 인용하는 [N/M]의 M이 실제 분모와 일치)
-# 32. gx-tdd 지시문 바이트 예산 (SKILL.md ≤ 63000B · phase-setup.md ≤ 22000B)
-# 33. gx-tdd 세션 IMPLEMENT 계약 (세션 절차·--isolated 3곳·무결성 검증·격상 디스패치·태스크 수 가드·테스트 집합)
-# 34. gx-tdd 태스크 리뷰 계약 (Step 2-V 절·발동 조건·diff/report 경로·sonnet 디스패치·재리뷰·유예 Minor 전달)
-# 35. gx-tdd 구현 내부 게이트 판정 계약 (규약 절·폐지 질문 3곳 부재·4b/4c 기록 지시·Deferred·PR 노출)
-# 36. 도메인 컨텍스트 주입 계약 (setup 4요소·requirements FR 인용·design 전달·complete 행 매칭 — 단일 TDD 실행기)
+# 12. gx-work 단일 진입·배포·공통 리소스 계약
+# 13. 모델 프로파일(standard/eco) 계약 (config 키·eco 오버라이드·setup 단계)
+# 14. 번들 경로 규약(하네스 중립 상대경로) + config.json 부트스트랩
+# 15. context 반영 커밋 규칙 + 단일 진입점 형제 스킬 호출
+# 16. force-push 훅 가드 G4
+# 17. SVN .dev/.active 포인터 계약 (producer·consumer·폴백)
+# 18. 엣지케이스 조사 스킬 교체 + humanizer 영어 P1 치트시트(E2/E5/E6)
+# 19. 언어 중립화 projectTypes SSOT 계약
+# 20. 리뷰 후속 v1.21.1 계약 (사용자 문서·경계 밖 소비 지점)
+# 21. 프론트엔드 테스트 규약 계약 (셀렉터 2중 동기·UI 안티패턴)
+# 22. 하네스·복수 타입 검증 계약 (등록 검증·복합 타입·프론트 힌트·구축 가이드·하네스 적응 노트)
+# 23. 작업 계획(.dev/plan.md) 계약 — 계획 파서 픽스처·gx-context 계획 절·의사결정 기록 훅
+# 24. 리뷰 발견 단계 커버리지 계약 (커버리지 지시 존재·보고 개수 상한 금지·보안 보고 표현)
+# 25. 외부 반복 실행기와 전용 CI 제거
+# 26. Codex 훅 배치·실측 계약 (수동 배치 절차·미검증 항목 체크리스트)
+# 27. 린트 번호 크로스레퍼런스 정합 (문서가 인용하는 [N/M]의 M이 실제 분모와 일치)
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -50,9 +41,8 @@ ok()   { echo "  ok: $1"; }
 # TDD 실행 계약은 main과 명시적으로 읽는 참조만 검사한다.
 # gx-work는 진입/정리만 맡으므로 별도 계약으로 검사한다.
 WORK_SKILL_TEXT=$(cat .claude/skills/gx-work/SKILL.md)
-# pipeline-operations.md는 pipeline-state.md에서 분리한 조건부 운영 규칙(Diff 수집·Context Slicing 등)이라 함께 검사한다.
-TDD_SKILL_TEXT=$(cat .claude/skills/gx-tdd/SKILL.md \
-  .claude/skills/gx-tdd/references/{intent-routing,pipeline-state,pipeline-operations,interaction-contract,roles-and-phases}.md)
+# gx-tdd는 목표·제약·완료 기준만 적은 SKILL.md 한 파일이다(절차 참조 문서 삭제).
+TDD_SKILL_TEXT=$(cat .claude/skills/gx-tdd/SKILL.md)
 skill_contract_text() {
   if [ "$1" = .claude/skills/gx-work/SKILL.md ]; then
     printf '%s\n' "$WORK_SKILL_TEXT"
@@ -69,7 +59,7 @@ skill_contract_text() {
   fi
 }
 
-echo "[1/36] 버전 4중 일치"
+echo "[1/27] 버전 4중 일치"
 # Codex 매니페스트(.codex-plugin/plugin.json)도 같은 버전을 싣는다 — 어긋나면 Codex UI에 옛 버전이 뜬다
 V_PLUGIN=$(sed -n 's/.*"version": "\([0-9.]*\)".*/\1/p' .claude-plugin/plugin.json | head -1)
 V_MARKET=$(sed -n 's/.*"version": "\([0-9.]*\)".*/\1/p' .claude-plugin/marketplace.json | head -1)
@@ -99,7 +89,6 @@ else
   if DRIFT=$(git diff --name-only "$LAST_TAG" -- .claude/skills .claude/hooks .claude/config.json agents hooks.json scripts \
       .claude-plugin .codex-plugin \
       ':(exclude).claude/skills/*/evals/*' ':(exclude)scripts/lint-consistency.sh' ':(exclude)scripts/hook-tests.sh' \
-      ':(exclude)scripts/behavior-tests.sh' ':(exclude)scripts/test-behavior-tests.sh' \
       ':(exclude)scripts/sync-codex-resources.py' ':(exclude)scripts/codex-probe-hook.sh' 2>"$DRIFT_ERR"); then
     :
   else
@@ -115,7 +104,7 @@ else
   fi
 fi
 
-echo "[2/36] 서브에이전트 도구명 통일 (Task)"
+echo "[2/27] 서브에이전트 도구명 통일 (Task)"
 if grep -rn 'Agent(subagent_type' .claude/skills >/dev/null 2>&1; then
   fail "Agent(subagent_type 호출 문법 잔존: $(grep -rl 'Agent(subagent_type' .claude/skills | tr '\n' ' ')"
 else
@@ -127,8 +116,8 @@ else
   ok "allowed-tools Agent 선언 없음"
 fi
 
-echo "[3/36] RGR 드리프트 키워드"
-REFACTOR_FILES="agents/refactor-coder.md agents/implementer.md .claude/skills/gx-tdd/phases/phase-implement.md .claude/skills/gx-refactor/SKILL.md"
+echo "[3/27] RGR 드리프트 키워드"
+REFACTOR_FILES="agents/refactor-coder.md agents/implementer.md .claude/skills/gx-refactor/SKILL.md"
 for item in "동작 변경" "새 기능 추가" "에러 핸들링" "성능 최적화" "인터페이스 시그니처 변경"; do
   for f in $REFACTOR_FILES; do
     grep -q "$item" "$f" || fail "refactor 금지 항목 '$item' 누락: $f"
@@ -136,8 +125,6 @@ for item in "동작 변경" "새 기능 추가" "에러 핸들링" "성능 최�
 done
 grep -q "수행 불가능한 정리" .claude/skills/gx-refactor/SKILL.md \
   || fail "gx-refactor Task 프롬프트에 [수행 불가능한 정리] 누락"
-grep -q "라운드 5" .claude/skills/gx-tdd/phases/phase-implement.md \
-  || fail "fix 라운드 상한(라운드 5) 누락: phase-implement.md"
 grep -q "최대 2회" .claude/skills/gx-green/SKILL.md \
   || fail "green 재호출 상한(최대 2회) 누락: gx-green/SKILL.md"
 for f in .claude/skills/gx-red/SKILL.md .claude/skills/gx-green/SKILL.md .claude/skills/gx-refactor/SKILL.md; do
@@ -145,17 +132,11 @@ for f in .claude/skills/gx-red/SKILL.md .claude/skills/gx-green/SKILL.md .claude
 done
 grep -q "spec_verdict" agents/reviewer.md \
   || fail "spec_verdict 블록 정의(producer) 누락: agents/reviewer.md"
-grep -q "spec_verdict" .claude/skills/gx-tdd/phases/phase-review.md \
-  || fail "spec_verdict 파싱 규칙(consumer) 누락: phase-review.md"
 grep -q "quality_verdict" agents/reviewer.md \
   || fail "quality_verdict 블록 정의(producer) 누락: agents/reviewer.md"
-grep -q "quality_verdict" .claude/skills/gx-tdd/phases/phase-review.md \
-  || fail "quality_verdict 파싱 규칙(consumer) 누락: phase-review.md"
-grep -q "security_verdict" .claude/skills/gx-tdd/phases/phase-review.md \
-  || fail "security_verdict 계약(Task B 프롬프트 producer + 파싱 consumer) 누락: phase-review.md"
-[ "$FAIL" -eq 0 ] && ok "금지 목록 5항목×3파일, 재호출 상한, 프로젝트 루트 전달, spec_verdict 쌍"
+[ "$FAIL" -eq 0 ] && ok "금지 목록 5항목×3파일, 재호출 상한, 프로젝트 루트 전달, reviewer verdict 블록 정의"
 
-echo "[4/36] verify 게이트 판별식 키 존재"
+echo "[4/27] verify 게이트 판별식 키 존재"
 for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md \
          .claude/skills/gx-commit/SKILL.md .claude/skills/gx-pull-request/SKILL.md \
          .claude/skills/gx-tdd/SKILL.md; do
@@ -168,10 +149,10 @@ grep -qE 'pipeline: \(gx-tdd\|gx-ralph\)' .claude/hooks/pre-tool-guard.sh \
   || fail "훅 판별식이 통합 정규식(pipeline: (gx-tdd|gx-ralph))이 아님: pre-tool-guard.sh"
 grep -q "verify-status" .claude/hooks/pre-tool-guard.sh \
   || fail "판별식 키(verify-status) 누락: pre-tool-guard.sh"
-# verify 지문 계약: 게이트 4층(훅·라우팅·commit·PR) + 생산자(gx-verify)·기록자(phase-complete)가 모두 인지해야 한다
+# verify 지문 계약: 게이트 4층(훅·라우팅·commit·PR) + 생산자(gx-verify)·기록자(gx-tdd)가 모두 인지해야 한다
 for f in .claude/rules/skill-routing.md .claude/skills/gx-commit/SKILL.md \
          .claude/skills/gx-pull-request/SKILL.md .claude/skills/gx-tdd/SKILL.md \
-         .claude/skills/gx-verify/SKILL.md .claude/skills/gx-tdd/phases/phase-complete.md; do
+         .claude/skills/gx-verify/SKILL.md; do
   grep -q "verify-fingerprint" "$f" || fail "verify 지문 계약 누락: $f"
 done
 grep -q "compute_fingerprint" .claude/hooks/pre-tool-guard.sh \
@@ -183,9 +164,9 @@ for f in .claude/hooks/pre-tool-guard.sh .claude/skills/gx-verify/SKILL.md scrip
   grep -qF 'rm -r --cached -q --ignore-unmatch .dev' <(skill_contract_text "$f") || fail "지문 계산의 .dev 제외 규약 누락: $f"
   grep -qF 'write-tree' <(skill_contract_text "$f") || fail "지문 계산의 트리 해시 규약 누락: $f"
 done
-[ "$FAIL" -eq 0 ] && ok "판별식 키 5개 문서 + 훅 통합 정규식 + 지문 계약 6곳·계산 규약 3곳 확인"
+[ "$FAIL" -eq 0 ] && ok "판별식 키 5개 문서 + 훅 통합 정규식 + 지문 계약 5곳·계산 규약 3곳 확인"
 
-echo "[5/36] 디스패치 이름 ↔ agents/ 대조"
+echo "[5/27] 디스패치 이름 ↔ agents/ 대조"
 BUILTIN="Explore general-purpose"
 NAMES=$(grep -rhoE 'subagent_type="[^"]+"' .claude/skills 2>/dev/null | sed 's/subagent_type="//; s/"$//' | sort -u)
 for n in $NAMES; do
@@ -196,7 +177,7 @@ for n in $NAMES; do
 done
 ok "디스패치 이름 전수 확인"
 
-echo "[6/36] 셸 스크립트 CRLF 금지"
+echo "[6/27] 셸 스크립트 CRLF 금지"
 # 이식성 주의: grep -P는 macOS(BSD grep)에서 미지원이고, $'\r' 인자는 Git Bash(MSYS2)에서
 # 변환되어 빈 패턴이 되므로 모든 줄에 매칭(오탐)된다. tr|cmp 비교는 세 환경 모두에서 동작한다.
 CRLF=""
@@ -211,30 +192,30 @@ else
   fail "CRLF 포함 스크립트:$CRLF"
 fi
 
-echo "[7/36] 훅 스크립트 문법"
+echo "[7/27] 훅 스크립트 문법"
 if bash -n .claude/hooks/pre-tool-guard.sh 2>/dev/null; then
   ok "bash -n 통과"
 else
   fail "pre-tool-guard.sh 문법 오류"
 fi
 
-echo "[8/36] Skill 체이닝 스킬의 Skill 선언"
+echo "[8/27] Skill 체이닝 스킬의 Skill 선언"
 for f in .claude/skills/gx-red/SKILL.md .claude/skills/gx-green/SKILL.md \
-         .claude/skills/gx-refactor/SKILL.md .claude/skills/gx-verify/SKILL.md; do
+         .claude/skills/gx-refactor/SKILL.md; do
   # pipefail에서 grep -q가 조기 종료하면 awk의 SIGPIPE(141)를 누락으로 오판한다.
   awk '/^allowed-tools:/,/^---$/' "$f" | grep -E '^[[:space:]]*-[[:space:]]*Skill[[:space:]]*$' >/dev/null \
     || fail "allowed-tools에 Skill 미선언 (본문이 Skill 체이닝 지시): $f"
 done
-[ "$FAIL" -eq 0 ] && ok "Skill 체이닝 4스킬 선언 확인"
+[ "$FAIL" -eq 0 ] && ok "Skill 체이닝 3스킬 선언 확인"
 
-echo "[9/36] gx-humanizer 에이전트 접두사"
+echo "[9/27] gx-humanizer 에이전트 접두사"
 if grep -qF '`humanizer-' .claude/skills/gx-humanizer/SKILL.md 2>/dev/null; then
   fail "gx-humanizer에 접두사 없는 에이전트 이름 잔존 (→ oh-my-gx:humanizer-*)"
 else
   ok "humanizer 디스패치 접두사 정상"
 fi
 
-echo "[10/36] force-push deny 패턴 (bare 형태 커버)"
+echo "[10/27] force-push deny 패턴 (bare 형태 커버)"
 grep -qF 'Bash(*git push*--force*)' .claude/settings.json \
   || fail "settings.json deny에 'Bash(*git push*--force*)' 패턴 누락"
 grep -qF 'Bash(*git push* -f)' .claude/settings.json \
@@ -243,7 +224,7 @@ grep -qF 'Bash(*git push* -f *)' .claude/settings.json \
   || fail "settings.json deny에 'Bash(*git push* -f *)' (중간 -f) 패턴 누락"
 [ "$FAIL" -eq 0 ] && ok "deny 패턴 bare 형태 커버 확인"
 
-echo "[11/36] 제거된 Ralph 배포 자산·레거시 차단 계약"
+echo "[11/27] 제거된 Ralph 배포 자산·레거시 차단 계약"
 for removed in .claude/skills/gx-ralph .claude/skills/gx-ralph-iterate scripts/gx-ralph.sh scripts/test-gx-ralph.sh; do
   [ ! -e "$removed" ] || fail "제거된 Ralph 실행 자산 잔존: $removed"
 done
@@ -253,7 +234,7 @@ done
 grep -qF 'RETIRED_PIPELINE' .claude/hooks/pre-tool-guard.sh || fail "레거시 Ralph 커밋 차단 누락"
 [ "$FAIL" -eq 0 ] && ok "실행 자산 제거·새 요청/레거시/잠금 차단 확인"
 
-echo "[12/36] gx-work 단일 진입·배포·종료점 계약"
+echo "[12/27] gx-work 단일 진입·배포·공통 리소스 계약"
 GXWORK=.claude/skills/gx-work/SKILL.md
 [ -f "$GXWORK" ] || fail "gx-work 진입점 없음"
 [ ! -d .claude/skills/gx-dev ] || fail "제거된 gx-dev 스킬 디렉토리 잔존"
@@ -261,68 +242,20 @@ for manifest in .claude-plugin/plugin.json .codex-plugin/plugin.json; do
   grep -q '"skills": "./.claude/skills/"' "$manifest" || fail "정본 스킬 디렉토리 배포 등록 누락: $manifest"
   grep -q '.claude/skills/gx-dev' "$manifest" && fail "gx-dev 배포 등록 잔존: $manifest"
 done
-for resource in codex-runtime.md codex-roles/index.json planning.md handoff.md; do
+for resource in codex-runtime.md codex-roles/index.json; do
   [ -f ".claude/skills/gx-work/references/$resource" ] || fail "gx-work 공통 리소스 없음: $resource"
 done
 grep -q 'oh-my-gx:gx-tdd' "$GXWORK" || fail "gx-work TDD 인계 누락"
-grep -q -- '--from-plan' "$GXWORK" || fail "gx-work 계획 포인터 인계 누락"
-grep -q -- '--handoff' "$GXWORK" || fail "gx-work 구조화 인계 누락"
-grep -q 'understand' "$GXWORK" || fail "이해 종료점 누락"
-grep -q 'stop-at' .claude/skills/gx-work/references/handoff.md || fail "인계 종료점 누락"
 grep -q 'Phase 실행 루프' "$GXWORK" && fail "gx-work에 두 번째 구현 루프 생성됨"
-[ "$FAIL" -eq 0 ] && ok "gx-work 배포·공통 리소스·TDD 인계·종료점 확인"
+[ "$FAIL" -eq 0 ] && ok "gx-work 배포·공통 리소스·TDD 인계 확인"
 
-echo "[13/36] gx-tdd CORE 모드 계약 정합"
-GXTDD=.claude/skills/gx-tdd/SKILL.md
-TDD_REQ=.claude/skills/gx-tdd/phases/phase-requirements.md
-TDD_IMPL=.claude/skills/gx-tdd/phases/phase-implement.md
-# 모드 값 정합 + core 경로에서 Iron Law 유지 (RGR·verify 회귀 방지)
-grep -q "mode: all | core" <<< "$TDD_SKILL_TEXT" || fail "모드 값(all | core) 기록 규칙 누락: $GXTDD"
-grep -q "Iron Law 유지 (core여도)" <<< "$TDD_SKILL_TEXT" || fail "core Iron Law 유지 문구 누락: $GXTDD"
-# requirements core 분기: 오케스트레이터 직접 ac.md + G-W-T 게이트 유지
-grep -q "핵심 모드 분기" "$TDD_REQ" || fail "requirements core 분기 누락: $TDD_REQ"
-grep -q "ac.md" "$TDD_REQ" || fail "core 산출물(ac.md) 누락: $TDD_REQ"
-grep -qE "G-W-T 검증 게이트.*(동일하게|유지)" "$TDD_REQ" || fail "core G-W-T 게이트 유지 문구 누락: $TDD_REQ"
-# implement core 분기: RGR 유지 + 긴급 감사 존재
-grep -q "핵심 모드 분기" "$TDD_IMPL" || fail "implement core 분기 누락: $TDD_IMPL"
-grep -q "RGR 사이클은 유지" "$TDD_IMPL" || fail "core RGR 유지 문구 누락: $TDD_IMPL"
-grep -q "핵심 모드 전용 긴급 보안 감사" "$TDD_IMPL" || fail "core 긴급 보안 감사 섹션 누락: $TDD_IMPL"
-# complete: core AC 자가 검증 분기 존재
-grep -q "AC 자가 검증" .claude/skills/gx-tdd/phases/phase-complete.md \
-  || fail "phase-complete core AC 자가 검증 분기 누락"
-# 구 버전 세션 방어 (v1.18.0: 레거시 모드 호환 제거)
-grep -q "구 버전 세션 방어" .claude/skills/gx-tdd/phases/setup-resume.md \
-  || fail "구 버전 세션 방어 규칙 누락: gx-tdd setup-resume.md"
-# 레거시·폐지 모드 잔존 금지 (v1.18.0: --hotfix 플래그·구 명칭 hotfix/light 완전 제거 — 자연어 '핫픽스'는 한글이라 무관)
-grep -rqi "hotfix" .claude/skills/gx-tdd && fail "레거시 hotfix 잔존: gx-tdd"
-grep -rqiE "\blight\b" .claude/skills/gx-tdd && fail "구 명칭 light 잔존: gx-tdd"
-grep -q "HOTFIX 모드" <<< "$TDD_SKILL_TEXT" && fail "폐지된 HOTFIX 모드 잔존: $GXTDD"
-[ "$FAIL" -eq 0 ] && ok "tdd core 경로·RGR/G-W-T 유지·긴급 감사·구 버전 방어·폐지 모드 부재 확인"
-
-echo "[14/36] 모델 프로파일(standard/eco) 계약 정합"
+echo "[13/27] 모델 프로파일(standard/eco) 계약 정합"
 grep -q '"modelProfile"' .claude/config.json || fail "config.json modelProfile 키 누락"
-for f in "$GXTDD"; do
-  grep -q "model-profile: standard | eco" <(skill_contract_text "$f") || fail "model-profile 기록 규칙 누락: $f"
-  grep -q "모델 프로파일 (MODEL_PROFILE)" <(skill_contract_text "$f") || fail "모델 프로파일 공유 규칙 누락: $f"
-  grep -q 'model: "sonnet"' <(skill_contract_text "$f") || fail "eco 디스패치 오버라이드 문구 누락: $f"
-  grep -q "architect는 eco에서도 opus" <(skill_contract_text "$f") || fail "architect opus 유지 문구 누락: $f"
-  grep -qF '정해지지 않은 항목만 실행 시작 전에 **한 번** 묻는다' <(skill_contract_text "$f") || fail "모드·프로파일 미정 시 1회 질문 규칙 누락: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q "모델 프로파일 결정" "$f" || fail "MODEL_PROFILE 결정 로직 누락: $f"
-done
+grep -q 'model: "sonnet"' .claude/skills/gx-tdd/SKILL.md || fail "eco 디스패치 오버라이드 문구 누락: gx-tdd/SKILL.md"
 grep -q "모델 프로파일" <(skill_contract_text .claude/skills/gx-setup/SKILL.md) || fail "gx-setup 모델 프로파일 단계 누락"
-# 의미 정합: TDD에서 사용하는 opus 역할 ↔ eco 하향 목록 (architect 유지, 폐지 coder·humanizer 계열 제외)
-ECO_LINES=$(grep "eco (에코 모드)" <(skill_contract_text "$GXTDD"))
-for a in agents/*.md; do
-  grep -q "^model: opus" "$a" || continue
-  name=$(basename "$a" .md)
-  case "$name" in architect|coder|humanizer-*) continue ;; esac
-  echo "$ECO_LINES" | grep -E "[^-a-z]$name|^$name" >/dev/null || fail "opus 에이전트($name)가 eco 하향 목록에 없음 — SKILL.md 모델 프로파일 규칙 갱신 필요"
-done
-[ "$FAIL" -eq 0 ] && ok "config 키·기록 규칙·오버라이드·opus 집합 대조·결정 로직·setup 단계 확인"
+[ "$FAIL" -eq 0 ] && ok "config 키·eco 오버라이드·setup 단계 확인"
 
-echo "[15/36] 번들 경로 규약(상대경로) + config 부트스트랩"
+echo "[14/27] 번들 경로 규약(상대경로) + config 부트스트랩"
 # 하네스 중립 규약: 번들 파일은 그 지시가 적힌 파일 기준 상대경로로 읽는다.
 # ${CLAUDE_PLUGIN_ROOT} 기반 절대경로 조립은 Codex 설치 구조에서 깨진다 —
 # Codex 스킬 루트에는 .claude/skills/ 중간 경로가 없고 변수 설정도 보장되지 않는다.
@@ -333,7 +266,7 @@ fi
 if grep -rn '프로젝트 루트>/\.claude/skills' .claude/skills >/dev/null 2>&1; then
   fail "레거시 경로 표기('<프로젝트 루트>/.claude/skills') 잔존: $(grep -rl '프로젝트 루트>/\.claude/skills' .claude/skills | tr '\n' ' ')"
 fi
-for f in .claude/skills/gx-tdd/SKILL.md .claude/skills/gx-lens/SKILL.md; do
+for f in .claude/skills/gx-lens/SKILL.md; do
   grep -q '상대경로' "$f" || fail "번들 경로 규약(상대경로) 설명 누락: $f"
 done
 grep -qF 'Read("references/config.template.json")' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) \
@@ -352,27 +285,20 @@ done < <(grep -rHoE 'Read\(["`]?[A-Za-z0-9_./-]+\.(md|json)["`]?\)' .claude/skil
          | sed -E 's/:Read\(["`]?/:/; s/["`]?\)$//')
 [ "$FAIL" -eq 0 ] && ok "상대경로 규약·참조 실존·config 부트스트랩 확인"
 
-echo "[16/36] context 변경 승인·종료점 + 진입점 형제 스킬 호출"
-grep -qF '**임의 반영 금지**' .claude/skills/gx-tdd/phases/phase-complete.md || fail "context 변경 승인 게이트 누락"
-grep -qF 'stop-at: verify' .claude/skills/gx-tdd/phases/phase-complete.md || fail "context 커밋 종료점 게이트 누락"
+echo "[15/27] context 반영 커밋 규칙 + 진입점 형제 스킬 호출"
 grep -q "다른 스킬의 프로세스를 실행할 때 아래 경로에서 Read한다" .claude/skills/gx-work/SKILL.md && fail "레거시 형제 스킬 호출 지시 잔존"
-# phase-complete는 context·작업 계획 완료 반영을 별도 직접 커밋 없이 Step 1의 gx-commit 커밋에 넣는다.
-# 라우팅 규칙이 사라진 직접 커밋 예외("context 변경사항 자동 커밋")를 다시 적지 않게 현재 규칙을 확인한다.
-grep -q "status.md·작업 계획 완료 반영은 별도 직접 커밋 없이" .claude/rules/skill-routing.md \
-  || fail "skill-routing context 반영 커밋 규칙 누락"
+# 라우팅 규칙에서 사라진 직접 커밋 예외("context 변경사항 자동 커밋")를 다시 적지 않는다.
 grep -q "context 변경사항 자동 커밋" .claude/rules/skill-routing.md \
   && fail "skill-routing에 제거된 context 직접 커밋 예외 잔존"
 [ "$FAIL" -eq 0 ] && ok "context 반영 커밋 규칙·라우팅 + 레거시 Read 제거 확인"
 
-echo "[17/36] force-push 훅 가드 G4"
+echo "[16/27] force-push 훅 가드 G4"
 grep -q "force-push 차단" .claude/hooks/pre-tool-guard.sh || fail "훅 force-push 가드(G4) 주석 누락"
 grep -qF '*"--force"*' .claude/hooks/pre-tool-guard.sh || fail "훅 force-push 패턴(--force) 누락"
 [ "$FAIL" -eq 0 ] && ok "force-push 훅 가드 확인"
 
-echo "[18/36] SVN .dev/.active 포인터 계약"
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -qF '.dev/.active' "$f" || fail "svn .dev/.active producer 누락: $f"
-done
+echo "[17/27] SVN .dev/.active 포인터 계약"
+grep -qF '.dev/.active' .claude/skills/gx-tdd/SKILL.md || fail "svn .dev/.active producer 누락: gx-tdd/SKILL.md"
 for f in .claude/hooks/pre-tool-guard.sh .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-verify/SKILL.md; do
   grep -qF '.dev/.active' "$f" || fail "svn .dev/.active consumer 누락: $f"
 done
@@ -381,7 +307,7 @@ grep -q 'ACTIVE_SLUG' .claude/hooks/pre-tool-guard.sh || fail "훅 ACTIVE_SLUG �
 grep -qF '".active"' scripts/gx-work.py || fail "svn .dev/.active consumer 누락: scripts/gx-work.py"
 [ "$FAIL" -eq 0 ] && ok "SVN .dev/.active producer·consumer·폴백 확인"
 
-echo "[19/36] 엣지케이스 조사 스킬 교체 + humanizer P1 커버리지"
+echo "[18/27] 엣지케이스 조사 스킬 교체 + humanizer P1 커버리지"
 grep -qxF 'name: gx-edge-cases' .claude/skills/gx-edge-cases/SKILL.md \
   || fail "gx-edge-cases 스킬 진입점 누락"
 [ ! -e .claude/skills/gx-cross-review/SKILL.md ] || fail "종료된 gx-cross-review 진입점 잔존"
@@ -391,96 +317,46 @@ for code in E2 E5 E6; do
 done
 [ "$FAIL" -eq 0 ] && ok "gx-edge-cases 진입점과 humanizer P1(E2/E5/E6) 확인"
 
-echo "[20/36] 언어 중립화(projectTypes SSOT) 계약 정합"
+echo "[19/27] 언어 중립화(projectTypes SSOT) 계약 정합"
 # --- PR1: config 신규 필드 + gx-verify 일반화 + 카탈로그 + gx-setup 등록 단계 ---
 grep -q '"warningPattern"' .claude/config.json || fail "config 템플릿에 warningPattern 필드 누락"
 grep -q '"artifacts"' .claude/config.json || fail "config 템플릿에 artifacts 필드 누락"
-grep -q 'warningPattern' <(skill_contract_text .claude/skills/gx-verify/SKILL.md) || fail "gx-verify 경고 규약이 warningPattern 미참조"
-grep -q 'SSOT는 config' <(skill_contract_text .claude/skills/gx-verify/SKILL.md) || fail "gx-verify 명령 표 SSOT 문구 누락"
 CATALOG=.claude/skills/gx-setup/references/project-type-hints.md
 [ -f "$CATALOG" ] || fail "힌트 카탈로그 없음: $CATALOG"
 grep -q 'java-spring' "$CATALOG" || fail "카탈로그-템플릿 정합: 기본 타입(java-spring) 행 부재"
 grep -q 'SSOT가 아니다' "$CATALOG" || fail "카탈로그 SSOT 아님 명시 문구 부재"
 grep -q '프로젝트 타입 등록' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) || fail "gx-setup 프로젝트 타입 등록 단계 누락"
 grep -q 'java 계열' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) || fail "gx-setup JDK 조건화 누락"
-# --- PR2: 파이프라인 소비 지점 (phase-setup·phase-review·하네스 감지·allowed-tools) ---
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q '프로젝트 타입 등록' "$f" || fail "phase-setup 인라인 등록 연동 누락: $f"
-  grep -q 'artifacts' "$f" || fail "phase-setup ignore 보강이 artifacts 미참조: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-review.md; do
-  grep -q 'SSOT는 config' "$f" || fail "phase-review 빌드 표 SSOT 문구 누락: $f"
-done
-grep -q '테스트 하네스 부재' .claude/skills/gx-tdd/phases/phase-implement.md \
-  || fail "phase-implement 하네스 부재 감지 누락"
+# --- PR2: allowed-tools ---
 for f in .claude/skills/gx-tdd/SKILL.md; do
   grep -qF 'Bash(make *)' "$f" || fail "allowed-tools 대표 도구(make) 누락: $f"
   grep -qF 'Bash(ceedling *)' "$f" || fail "allowed-tools 대표 도구(ceedling) 누락: $f"
 done
-[ "$FAIL" -eq 0 ] && ok "projectTypes SSOT(코어+파이프라인)·카탈로그·등록 단계·JDK 조건화·하네스 감지·allowed-tools 확인"
+[ "$FAIL" -eq 0 ] && ok "projectTypes SSOT 코어 필드·카탈로그·등록 단계·JDK 조건화·allowed-tools 확인"
 
-echo "[21/36] .dev 협업 공유 계약"
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q '패턴도 이 단계에서 함께 추가한다' "$f" && fail ".dev ignore 추가 로직 잔존: $f"
-  grep -q '협업 공유 대상' "$f" || fail ".dev 공유 문구 누락: $f"
-done
-grep -q 'echo .dev' .claude/skills/gx-tdd/phases/phase-setup.md && fail "svn:ignore .dev 추가 명령 잔존: gx-tdd phase-setup"
-for f in .claude/skills/gx-tdd/SKILL.md; do
-  grep -q '협업 공유 대상' <(skill_contract_text "$f") || fail "문서 보관 규칙 .dev 공유 미반영: $f"
-done
-[ "$FAIL" -eq 0 ] && ok ".dev 공유 문구·ignore 로직 제거 확인"
-
-echo "[22/36] 리뷰 후속(v1.21.1) 계약 정합"
-# C2: guide.md 등록 예시 — test 필드 존재 + collect-only 플래그 금지 (복사 사용자가 verify에 차단되는 결함)
-grep -qF '"test": "pytest"' docs/guide.md || fail "guide.md 등록 예시에 test 필드 누락"
-grep -qF 'pytest --co' docs/guide.md && fail "guide.md 예시에 collect-only 플래그 잔존"
-# I6/I7: 사용자 문서 언어 중립 서술
-grep -q '언어 중립' docs/guide.md || fail "guide.md 언어 중립 서술 누락"
+echo "[20/27] 리뷰 후속(v1.21.1) 계약 정합"
 grep -qE '언어 중립|모든 언어' _config.yml || fail "_config.yml description 언어 중립 미반영"
 # I3: 저장소 자신의 .dev 공유 계약 준수
 grep -qE '^\.dev/?$' .gitignore && fail "저장소 .gitignore에 .dev 잔존 (자기 계약 위반)"
 # I4: gx-commit 아티팩트 가드의 projectTypes.artifacts 소비
 grep -q 'projectTypes.*artifacts' .claude/skills/gx-commit/SKILL.md || fail "gx-commit이 projectTypes.artifacts 미참조"
-# C3: svn 신규 파일 add 지시 (RGR 신규 파일이 diff에 실리도록)
-for f in .claude/skills/gx-tdd/phases/phase-implement.md; do
-  grep -q 'svn add' "$f" || fail "svn add 지시 누락: $f"
-done
-# C4: .active 공유 제외
-grep -qF "svn propset svn:ignore '.active'" .claude/skills/gx-tdd/phases/phase-setup.md || fail ".active 공유 제외 propset 누락: gx-tdd phase-setup"
 # C1: 지문 대조 트리 성분 특례 (훅 + 문서 3곳 동기)
 grep -q '트리 성분' .claude/hooks/pre-tool-guard.sh || fail "훅 지문 대조 트리 성분 특례 누락"
-for f in .claude/rules/skill-routing.md .claude/skills/gx-commit/SKILL.md .claude/skills/gx-pull-request/SKILL.md; do
-  grep -q '트리 성분' "$f" || fail "지문 트리 성분 대조 문구 누락: $f"
-done
-# I5: 낡은 단계 포인터 금지
-grep -qF 'Step 3.5' .claude/skills/gx-tdd/phases/phase-setup.md && fail "낡은 포인터(Step 3.5) 잔존: gx-tdd phase-setup"
-# I2: 리뷰 diff의 .dev 제외 pathspec
-for f in .claude/skills/gx-tdd/SKILL.md; do
-  grep -qF ':(exclude).dev' <(skill_contract_text "$f") || fail "Diff 수집 규칙 .dev 제외 누락: $f"
-done
-[ "$FAIL" -eq 0 ] && ok "guide/Pages 문서·.gitignore·gx-commit·svn add·.active·지문 트리 대조·diff 제외 확인"
+grep -q '트리 성분' .claude/rules/skill-routing.md || fail "지문 트리 성분 대조 문구 누락: .claude/rules/skill-routing.md"
+[ "$FAIL" -eq 0 ] && ok "guide/Pages 문서·.gitignore·gx-commit·지문 트리 대조 확인"
 
-echo "[23/36] 프론트엔드 테스트 규약 계약"
+echo "[21/27] 프론트엔드 테스트 규약 계약"
 FE_REF=.claude/skills/gx-tdd/references/frontend-testing.md
 [ -f "$FE_REF" ] || fail "프론트 테스트 규약 참조 파일 누락: $FE_REF"
-# 셀렉터 규약 3중 동기 (red-writer 자기완결성 ↔ 파이프라인 프롬프트 ↔ 단독 스킬)
-for f in agents/red-writer.md .claude/skills/gx-tdd/phases/phase-implement.md .claude/skills/gx-red/SKILL.md; do
-  grep -q 'data-testid' "$f" || fail "UI 셀렉터 규약 누락 (3중 동기 대상): $f"
-  grep -q '스타일 값' "$f" || fail "스타일 assert 금지 문구 누락 (3중 동기 대상): $f"
+# 셀렉터 규약 2중 동기 (red-writer 자기완결성 ↔ 단독 스킬)
+for f in agents/red-writer.md .claude/skills/gx-red/SKILL.md; do
+  grep -q 'data-testid' "$f" || fail "UI 셀렉터 규약 누락 (2중 동기 대상): $f"
+  grep -q '스타일 값' "$f" || fail "스타일 assert 금지 문구 누락 (2중 동기 대상): $f"
 done
-# 레이어별 하네스 게이트 (프론트 러너 부재 시 사용자 분기)
-grep -q '레이어별 하네스' .claude/skills/gx-tdd/phases/phase-implement.md   || fail "레이어별 하네스 게이트 누락: gx-tdd phase-implement.md"
-grep -q '프론트 AC 제외' .claude/skills/gx-tdd/phases/phase-implement.md   || fail "하네스 게이트 분기(프론트 AC 제외) 누락: gx-tdd phase-implement.md"
-# 표현 속성은 AC가 아니다 (G-W-T 게이트)
-grep -q '표현 속성' .claude/skills/gx-tdd/phases/phase-requirements.md   || fail "표현 속성 배제 규칙 누락: gx-tdd phase-requirements.md"
-# test-architect의 표현/동작 레이어 구분
-grep -q '표현 레이어' .claude/skills/gx-tdd/phases/phase-design.md   || fail "표현/동작 레이어 구분 누락: gx-tdd phase-design.md"
 # UI 안티패턴 (기존 5종은 모의 중심 — UI 결합 패턴이 별도로 있어야 red-writer가 판정 가능)
 grep -q 'Anti-Pattern 6' .claude/skills/gx-tdd/references/testing-anti-patterns.md   || fail "UI 안티패턴 섹션 누락: testing-anti-patterns.md"
-# 낡은 표기 금지 — 태스크는 순차 실행이므로 "배치 병렬 조건"은 사실과 다름
-grep -qF '배치 병렬 조건' .claude/skills/gx-tdd/phases/phase-implement.md   && fail "사실과 다른 표기(배치 병렬 조건) 잔존: gx-tdd phase-implement.md — 태스크는 순차 실행"
-[ "$FAIL" -eq 0 ] && ok "참조 파일·셀렉터 3중 동기·하네스 게이트·표현 속성 배제·UI 안티패턴·순차 표기 확인"
-echo "[24/36] 하네스·복수 타입 검증 계약"
+[ "$FAIL" -eq 0 ] && ok "참조 파일·셀렉터 2중 동기·UI 안티패턴 확인"
+echo "[22/27] 하네스·복수 타입 검증 계약"
 GXSETUP=.claude/skills/gx-setup/SKILL.md
 CATALOG2=.claude/skills/gx-setup/references/project-type-hints.md
 # G1: 등록한 명령을 실제 실행해 하네스 상태를 확인 (기존 등록 유지 경로 포함)
@@ -491,21 +367,8 @@ grep -q '복합 타입' <(skill_contract_text "$GXSETUP") || fail "gx-setup 복�
 grep -q '복합 타입' "$CATALOG2" || fail "힌트 카탈로그 복합 타입 안내 누락"
 # G3: 프론트 테스트 러너 힌트 (node의 npm test 기본값은 프론트에서 대개 부재)
 grep -q 'vitest' "$CATALOG2" || fail "힌트 카탈로그 프론트 러너(vitest) 행 누락"
-# G4/G5: 복수 타입 감지 시 전부 실행 (verify·mechanical gate·기준선 게이트)
-grep -q '복수 타입' <(skill_contract_text .claude/skills/gx-verify/SKILL.md) || fail "gx-verify 복수 타입 실행 규칙 누락"
-for f in .claude/skills/gx-tdd/phases/phase-review.md .claude/skills/gx-tdd/phases/phase-implement.md         ; do
-  grep -q '복수 타입' <(cat "$f" .claude/skills/gx-tdd/references/test-execution.md) || fail "복수 타입 실행 규칙 누락: $f"
-done
-# 인라인 등록 절차 열거에 하네스 확인 반영 (gx-setup 단계 추가에 따른 드리프트 방지)
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q '권한 등록 → 하네스 확인' "$f" || fail "인라인 등록 절차에 하네스 확인 누락: $f"
-done
-# G6: core 모드 하네스 판별 기준 구체화 (설계서 러너 필드가 없는 경로)
-grep -q '프론트엔드 경로' .claude/skills/gx-tdd/phases/phase-implement.md   || fail "core 모드 하네스 판별 기준(프론트엔드 경로) 누락: gx-tdd phase-implement.md"
 # G8: 구축 가이드에 JS/TS 항목 (가장 흔한 하네스 부재 스택)
 grep -q 'vitest' docs/test-harness-guide.md || fail "test-harness-guide.md JS/TS(vitest) 섹션 누락"
-# G9: 사용자 문서에 프론트 지원 서술
-grep -q '프론트' docs/guide.md || fail "guide.md 프론트엔드 지원 서술 누락"
 # G10: 하네스 적응 노트 커버리지 — 스킬이 실제로 쓰는 도구의 대응이 그 스킬 안에 적혀 있는가.
 # 설치 사용자에게 닿는 것은 스킬 디렉토리뿐이다 (.claude/rules/harness-codex.md는 이 저장소에서만 실린다).
 # 노트가 없으면 Codex에서 Task·AskUserQuestion·Skill 호출이 조용히 아무것도 하지 않고 게이트가 증발한다.
@@ -513,7 +376,13 @@ for d in .claude/skills/gx-*/; do
   sname=$(basename "$d")
   NOTES=$(grep -rl '하네스 적응' "$d" 2>/dev/null)
   if [ -z "$NOTES" ]; then
-    fail "하네스 적응 노트 누락: $sname"
+    # 목표형으로 줄인 스킬은 노트 대신 SKILL.md 한 줄로 공통 실행 규약(codex-runtime.md)을 가리킨다.
+    case "$sname" in
+      gx-work) slim_ref='references/codex-runtime.md' ;;
+      gx-tdd|gx-verify|gx-commit|gx-pull-request) slim_ref='../gx-work/references/codex-runtime.md' ;;
+      *) fail "하네스 적응 노트 누락: $sname"; continue ;;
+    esac
+    grep -qF "$slim_ref" "$d/SKILL.md" || fail "공통 실행 규약 포인터 누락(노트 대체): $sname"
     continue
   fi
   # 노트가 SKILL.md 밖에 있으면 SKILL.md가 그 파일을 가리켜야 한다 (읽히지 않으면 없는 것과 같다)
@@ -548,39 +417,23 @@ $(cat .claude/skills/gx-work/references/codex-runtime.md)"
   fi
   if [ "$sname" = gx-work ]; then
     runtime_ref='references/codex-runtime.md'
-  elif [ "$sname" = gx-tdd ]; then
-    runtime_ref='../../gx-work/references/codex-runtime.md'
-    grep -qF "$runtime_ref" "$d/references/harness-adaptation.md" || fail "gx-tdd 적응표에 Codex 공통 규약 경로 누락"
   else
     runtime_ref='../gx-work/references/codex-runtime.md'
   fi
-  if [ "$sname" != gx-tdd ]; then
-    grep -qF "$runtime_ref" "$d/SKILL.md" || fail "Codex 공통 규약 참조 누락: $sname"
-  fi
+  grep -qF "$runtime_ref" "$d/SKILL.md" || fail "Codex 공통 규약 참조 누락: $sname"
 done
 [ -f .claude/skills/gx-work/references/codex-runtime.md ] || fail "Codex 공통 실행 규약 누락"
-[ "$FAIL" -eq 0 ] && ok "등록 검증·복합 타입·프론트 힌트·복수 타입 실행·core 판별·헤드리스·구축 가이드·사용자 문서·하네스 노트 커버리지 확인"
+[ "$FAIL" -eq 0 ] && ok "등록 검증·복합 타입·프론트 힌트·구축 가이드·사용자 문서·하네스 노트 커버리지 확인"
 echo
-echo "[25/36] 작업 계획(plan.md) 계약"
-# --work 플래그·읽기 절차·갱신 Step·커밋 규칙이 dev/tdd 양쪽과 라우팅 규칙에 대칭으로 존재하는지 대조한다.
+echo "[23/27] 작업 계획(plan.md) 계약"
 # plan.md 자체는 소비 프로젝트의 런타임 파일이라 이 저장소에 없다 — 문구 존재만 검사하고,
-# 표 파싱·의존 그래프 검증은 Phase C의 scripts/plan-lint.py가 담당한다.
-for f in .claude/skills/gx-tdd/SKILL.md; do
-  grep -q -- '--work' <(skill_contract_text "$f") || fail "--work 플래그 파싱 규칙 누락: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q '작업 계획 참조' "$f" || fail "작업 계획 참조 절 누락: $f"
-  grep -q 'work-id' "$f" || fail "state.md work-id 기록 누락: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-complete.md; do
-  grep -q 'docs: \[plan\]' "$f" || fail "plan.md 전용 커밋 규칙 누락: $f"
-done
+# 표 파싱·의존 그래프 검증은 scripts/plan-lint.py 픽스처가 담당한다.
+# (gx-tdd의 --work·착수 기록 절차는 목표형 SKILL.md로 줄어 문구 검사를 두지 않는다.)
 grep -q 'docs: \[plan\]' .claude/rules/skill-routing.md || fail "skill-routing 예외 목록에 plan 커밋 미등록"
-grep -q -- '--work' README.md || fail "README에 --work 사용법 누락"
 CONTEXT_SKILL_TEXT=$(cat .claude/skills/gx-context/SKILL.md .claude/skills/gx-context/modes/{create,from-document,update,sync,plan}.md)
 grep -q '\.dev/plan\.md' <<< "$CONTEXT_SKILL_TEXT" || fail "gx-context에 plan.md 생성 절 누락"
 grep -q '예약 도메인' <<< "$CONTEXT_SKILL_TEXT" || fail "gx-context에 예약 도메인 규칙 누락"
-# 소비 프로젝트의 cwd에는 scripts/가 없어 plan-lint를 실행할 수 없고, 번들 경로 규약([15/36])이
+# 소비 프로젝트의 cwd에는 scripts/가 없어 plan-lint를 실행할 수 없고, 번들 경로 규약([14/27])이
 # ${CLAUDE_PLUGIN_ROOT} 조립을 금지한다 — 그래서 무결성 확인은 스킬이 직접 수행해야 한다.
 # 이 항목들이 빠지면 잘못된 계획이 아무 검증 없이 의존 확인의 근거가 된다.
 grep -qF '**저장 후 검증**' <<< "$CONTEXT_SKILL_TEXT" \
@@ -615,36 +468,7 @@ for t in AskUserQuestion request_user_input; do
   grep -q "\"$t\"" .claude/hooks/capture_decision.py      || fail "capture_decision.py CAPTURED_TOOLS에 $t 누락"
 done
 grep -q 'decisions.md merge=union' .gitattributes || fail ".gitattributes에 decisions.md union 머지 미등록"
-# --- 구조·순서 검사 (문구 존재만으로는 잡히지 않는 결함들) ---
-
-# S1: 3.0.5 절이 후속 헤딩 없이 끝나면 그 뒤 절차가 "--work 없으면 건너뛴다"에 삼켜진다
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  L1=$(grep -n '^### 3\.0\.5 작업 계획 참조' "$f" | head -1 | cut -d: -f1)
-  L2=$(awk -v s="$L1" 'NR>s && /^### /{print NR; exit}' "$f")
-  if [ -z "$L1" ] || [ -z "$L2" ]; then
-    fail "3.0.5 절 뒤에 후속 ### 헤딩 없음 (이후 절차가 --work 조건에 삼켜짐): $f"
-  fi
-done
-
-# S3: plan 갱신 Step이 DOMAIN_CONTEXT에 종속되면 --phase complete 경로에서 실행되지 않는다
-for f in .claude/skills/gx-tdd/phases/phase-complete.md; do
-  grep -q 'Step 3과 독립적으로 판정한다' "$f"     || fail "plan 갱신 Step의 DOMAIN_CONTEXT 비종속 문구 누락: $f"
-done
-
-# S4: --work 충돌 규칙이 정식 목록에 없으면 첫 bullet에서 파싱이 끝나 도달하지 못한다
-for f in .claude/skills/gx-tdd/SKILL.md; do
-  awk '/^## 플래그 충돌 검증/{f=1;next} f&&/^## /{exit} f' <(skill_contract_text "$f") | grep -- '--work' >/dev/null     || fail "정식 플래그 충돌 목록에 --work 미등록: $f"
-done
-
-# S5: Step 5가 브랜치를 재유도하면 3.0.5가 기록한 이름과 어긋나 행 매칭이 실패한다
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q '3.0.5에서 이미 결정한 브랜치명을 그대로 쓴다' "$f"     || fail "Step 5에 --work 브랜치 재사용 분기 누락: $f"
-done
-
 # S6: 작업 ID는 자연어로도 진입해야 한다 (플래그 암기를 강요하지 않는다)
-for f in .claude/skills/gx-tdd/SKILL.md; do
-  grep -q 'WORK 추출' <(skill_contract_text "$f") || fail "자연어 작업 ID 추출 규칙 누락: $f"
-done
 grep -q 'W01 시작해줘' .claude/rules/skill-routing.md || fail "skill-routing에 작업 ID 자연어 라우팅 미등록"
 # S7: 재계획 시 기존 행을 보존해야 한다. 저장 절에 신규/기존 분기가 없으면
 # 모델이 Write로 통째로 갈아엎어 완료·진행 중 상태가 사라진다.
@@ -658,110 +482,12 @@ grep -q '"폐기"' .claude/skills/gx-context/scripts/plan.py || fail "plan-lint 
 # S9: 온보딩 — 계획을 만든 뒤 어떻게 쓰는지, 계획이 있는데 그냥 요청했을 때
 # 무엇을 안내하는지가 없으면 사용자가 기능의 존재를 모른 채 지나간다.
 grep -q '묶음 기준은 파일 경계' <<< "$CONTEXT_SKILL_TEXT"   || fail "gx-context 저장 안내에 판정 기준 설명 누락"
-# gx-tdd는 이번 분리로 3.0.5/Step 5.5/되돌림 본문이 setup-work.md·setup-resume.md로
-# 옮겨갔다 — 아래 S9~S13·자기 재개·svn 분기 검사는 gx-tdd만 새 파일을 보고, gx-dev는
-# phase-setup.md를 그대로 본다 (검사 의미는 동일, 대상 파일·절 범위만 다르다).
-TDD_SETUP=.claude/skills/gx-tdd/phases/phase-setup.md
-TDD_RESUME=.claude/skills/gx-tdd/phases/setup-resume.md
-TDD_WORK=.claude/skills/gx-tdd/phases/setup-work.md
-grep -q '계획이 있으나 작업 ID가 지정되지 않은 경우' "$TDD_WORK"     || fail "계획 존재 시 요청 대조 안내 누락: $TDD_WORK"
-grep -q '진행할 작업 확인' "$TDD_WORK" || fail "작업 확정 후 사용자 표시 누락: $TDD_WORK"
-# S10~S13: 착수 기록의 실행 시점. 3.0.5 시점의 현재 브랜치는 아직 베이스 브랜치이므로
-# (Step 2.2가 checkout한다) 여기서 커밋하면 훅 G1이 deny한다 — 기입·커밋은 작업 브랜치를
-# 만든 뒤 Step 5.5의 몫이고, 그 사이 공백은 원격 브랜치 조회로 메운다.
-# Windows 체크아웃의 Markdown CRLF도 제목의 끝 앵커가 같은 의미로 읽게 한다.
-TDD_305_SEC=$(awk '{sub(/\r$/, "")} /^## 작업 계획 참조$/{f=1;next} f&&/^## /{exit} f' "$TDD_WORK")
-printf '%s' "$TDD_305_SEC" | grep '메시지로 커밋' >/dev/null \
-  && fail "3.0.5에 커밋 지시 잔존 (베이스 브랜치라 G1에 deny된다): $TDD_WORK"
-printf '%s' "$TDD_305_SEC" | grep 'ls-remote' >/dev/null \
-  || fail "3.0.5에 원격 브랜치 중복 감지 누락: $TDD_WORK"
-for f in "$TDD_SETUP"; do
-  S5=$(grep -n '^## Step 5:' "$f" | head -1 | cut -d: -f1)
-  S55=$(grep -n '^## Step 5\.5:' "$f" | head -1 | cut -d: -f1)
-  S6=$(grep -n '^## Step 6:' "$f" | head -1 | cut -d: -f1)
-  if [ -z "$S5" ] || [ -z "$S55" ] || [ -z "$S6" ] || [ "$S55" -lt "$S5" ] || [ "$S55" -gt "$S6" ]; then
-    fail "Step 5.5(착수 기록)가 Step 5와 Step 6 사이에 없음: $f"
-  fi
-done
-grep -q '베이스 브랜치로 보내지 않는다' "$TDD_WORK" \
-  || fail "착수 커밋의 push 대상(작업 브랜치) 명시 누락: $TDD_WORK"
-# 착수·완료가 같은 층위여야 한다 — 한쪽만 베이스로 보내면 가시성이 어긋난다
-for f in .claude/skills/gx-tdd/phases/phase-complete.md; do
-  grep -q '현재 작업 브랜치로' "$f" || fail "완료 커밋의 push 대상 명시 누락: $f"
-done
-grep -q '베이스 브랜치로 바로 반영' README.md && fail "README에 폐기된 베이스 push 서술 잔존"
-# 되돌림은 완료를 뒤집는 순간(state.md Write)에만 할 수 있다. phase-complete에 두면
-# 그 시점에는 재진입 사실을 알 수 없어 규칙이 영영 실행되지 않는다.
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  grep -q '작업 계획 되돌림' "$f" || fail "Step 7에 plan.md 되돌림 규칙 누락: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-complete.md; do
-  grep -q '되돌림은 여기서 하지 않는다' "$f" || fail "phase-complete에 되돌림 위치 포인터 누락: $f"
-done
-# 자기 재개를 타인의 착수로 오인하지 않아야 한다 (--resume·재실행에서 매번 경고가 뜬다)
-# gx-tdd: 자기 재개·폐기 경고·브랜치명 규칙은 setup-work.md, 착수 기록 보정은 setup-resume.md.
-grep -q '자기 재개' "$TDD_WORK" || fail "3.0.5 중복 착수 판정에 자기 재개 구분 누락: $TDD_WORK"
-# 신규 브랜치는 upstream이 없어 `git push`만으로는 실패한다(실측). -u가 빠지면 원격
-# 브랜치가 생기지 않고, 그러면 3.0.5의 ls-remote 중복 감지가 근거를 잃는다.
-# 파일 단위로 보면 두 지점 중 하나만 남아도 통과하므로 구간별로 검사한다.
-awk '{sub(/\r$/, "")} /^## 착수 기록$/{f=1;next} f&&/^## /{exit} f' "$TDD_WORK" | grep -F 'git push -u origin' >/dev/null \
-  || fail "Step 5.5 착수 push에 -u 누락 (원격 브랜치 미생성 → 중복 감지 무력화): $TDD_WORK"
-awk '/^### 착수 기록 보정/{f=1} f{print}' "$TDD_RESUME" | grep -F 'git push -u origin' >/dev/null \
-  || fail "착수 기록 보정의 push에 -u 누락: $TDD_RESUME"
-# 대상 작업 자신의 상태를 보지 않으면 폐기된 작업이 경고 없이 개발된다
-grep -q '폐기된 작업입니다' "$TDD_WORK" || fail "3.0.5에 대상 작업 폐기 상태 경고 누락: $TDD_WORK"
-# 재개 경로는 Step 5를 거치지 않는다 — 보정이 없으면 중단된 세션의 착수가 영영 안 남는다
-grep -q '착수 기록 보정' "$TDD_RESUME" || fail "재개 시 착수 기록 보정 절 누락: $TDD_RESUME"
-# --work 유무로 브랜치 명명 규칙이 갈리지 않아야 한다
-grep -q '한국어→영어로 번역하고 최대 40자' "$TDD_WORK" || fail "--work 브랜치명 번역·길이 규칙 누락: $TDD_WORK"
-
-# 폐기를 완료로 덮으면 요구사항이 왜 사라졌는지가 지워진다
-for f in .claude/skills/gx-tdd/phases/phase-complete.md; do
-  grep -q '폐기된 작업이 완료 처리 대상입니다' "$f" || fail "완료 갱신에 폐기 가드 누락: $f"
-done
-# svn에서는 Claude의 커밋이 훅에 차단된다 — plan.md를 커밋하는 지점마다 svn 분기가 필요하다
-# gx-tdd: 되돌림·Step 5.5 세부 문구 모두 setup-work.md로 이동했다.
-awk '{sub(/\r$/, "")} /^## 작업 계획 되돌림$/{f=1} f{print}' "$TDD_WORK" | grep 'svn이면' >/dev/null \
-  || fail "Step 7 되돌림에 svn 분기 누락 (Claude의 svn 커밋은 훅에 차단된다): $TDD_WORK"
-# svn은 ls-remote로 대체 감지할 수단이 없다 — 사용자가 수동 커밋해야 공유된다는 점을 알려야 한다
-awk '{sub(/\r$/, "")} /^## 착수 기록$/{f=1;next} f&&/^## /{exit} f' "$TDD_WORK" | grep '중복 착수를 감지하지 못한다' >/dev/null \
-  || fail "Step 5.5 svn 안내에 감지 불가 경고 누락: $TDD_WORK"
-for f in .claude/skills/gx-tdd/SKILL.md; do
-  # "W01 이어서 해줘"는 WORK와 RESUME이 함께 성립한다 — 양보 규칙이 없으면 충돌로 중단된다
-  grep -q '자연어 WORK + RESUME 판정' <(skill_contract_text "$f") || fail "자연어 WORK의 RESUME 양보 규칙 누락: $f"
-  # --phase 경로는 phase-setup(3.0.5)을 건너뛴다 — work-id를 싣지 않으면 --work가 조용히 무시된다
-  awk '/\*\*환경 감지\*\*/,/^---/' <(skill_contract_text "$f") | grep 'work-id' >/dev/null \
-    || fail "--phase 환경 감지에 work-id 기록 누락 (--work가 조용히 무시된다): $f"
-done
 # 브랜치 예시는 영어로 통일한다 (--work 경로만 한글이면 명명이 갈린다)
 grep -rn 'feat/[가-힣]' .claude/skills README.md >/dev/null 2>&1 \
   && fail "한글 브랜치 예시 잔존: $(grep -rl 'feat/[가-힣]' .claude/skills README.md | tr '\n' ' ')"
 [ "$FAIL" -eq 0 ] && ok "작업 계획 계약 확인"
 
-echo "[26/36] implement report 계약"
-grep -qF 'reports/t{N}-impl.md' .claude/skills/gx-tdd/phases/phase-implement.md \
-  || fail "report 파일 경로 계약 누락: phase-implement.md"
-grep -qF 'reports/t{N}-red.md' .claude/skills/gx-tdd/phases/phase-implement.md \
-  || fail "RED report 경로 계약 누락: phase-implement.md"
-for s in DONE_WITH_CONCERNS NEEDS_CONTEXT BLOCKED; do
-  grep -q "$s" .claude/skills/gx-tdd/phases/phase-implement.md || fail "4-status($s) 누락: phase-implement.md"
-  grep -q "$s" agents/implementer.md || fail "4-status($s) 누락: agents/implementer.md"
-done
-[ "$FAIL" -eq 0 ] && ok "report 경로·4-status 확인"
-
-echo "[27/36] security_verdict fail-closed 계약"
-# security_verdict에는 verdict 필드가 없어 "판정 실패"가 겉으로 드러나지 않는다.
-# 집계를 확보하지 못한 상태를 0건과 구분하지 않으면 감사 없이 통과하는 경로가 열린다.
-REVIEW_MD=.claude/skills/gx-tdd/phases/phase-review.md
-grep -qF '블록과 산문 집계가 모두 부재하면' "$REVIEW_MD" \
-  || fail "security 집계 부재 판별 문구 누락: $REVIEW_MD"
-grep -qF 'security 감사 집계 확보 실패' "$REVIEW_MD" \
-  || fail "헤드리스 BLOCKED 사유 문구 누락: $REVIEW_MD"
-grep -qF 'security 감사 미확보' "$REVIEW_MD" \
-  || fail "trust-ledger 기록 문구 누락: $REVIEW_MD"
-[ "$FAIL" -eq 0 ] && ok "security fail-closed 3계층 확인"
-
-echo "[28/36] 리뷰 발견 단계 커버리지 계약"
+echo "[24/27] 리뷰 발견 단계 커버리지 계약"
 # Sonnet 5는 "사소한 것은 생략" 류 지시를 이전 모델보다 충실히 따라 재현율이 떨어진다.
 # 필터링은 오케스트레이터의 라우팅·게이트가 담당하므로 발견 단계는 커버리지가 목표다.
 # 커버리지 지시는 두 리뷰 에이전트 모두에 있어야 한다 — 한쪽만 고치면 다른 파이프라인이 옛 동작을 유지한다.
@@ -785,21 +511,16 @@ grep -qF '중복 지적 불필요' agents/reviewer.md \
   && fail "보안 항목을 보고하지 말라는 오독 여지가 남아 있음: agents/reviewer.md"
 grep -qF 'Critical로 보고하되' agents/reviewer.md \
   || fail "보안 발견 시 보고 의무 문구 누락: agents/reviewer.md"
-# Codex에는 agents/*.md가 배포되지 않는다 — 디스패치 프롬프트가 계약을 짊어져야 한다.
-for f in .claude/skills/gx-tdd/phases/phase-review.md; do
-  grep -qF '발견 단계의 목표는 커버리지다' "$f" \
-    || fail "디스패치 프롬프트에 커버리지 계약 미전달 (Codex 경로 무효): $f"
-done
-[ "$FAIL" -eq 0 ] && ok "커버리지 지시 2석 + 억제 문구 부재 + 보안 보고 의무 + 디스패치 전달 확인"
+[ "$FAIL" -eq 0 ] && ok "커버리지 지시 2석 + 억제 문구 부재 + 보안 보고 의무 확인"
 
-echo "[29/36] 외부 반복 실행기와 전용 CI 제거"
+echo "[25/27] 외부 반복 실행기와 전용 CI 제거"
 [ ! -f tests/test_codex_ralph.py ] || fail "제거된 Ralph 전용 검사 잔존"
 if grep -qE 'test-gx-ralph|gx-ralph[.]sh' .github/workflows/lint.yml; then
   fail "CI가 제거된 Ralph 러너를 호출함"
 fi
 [ "$FAIL" -eq 0 ] && ok "폐지된 러너와 CI 호출 없음"
 
-echo "[30/36] Codex 훅 배치·실측 계약"
+echo "[26/27] Codex 훅 배치·실측 계약"
 CODEX_MD=.claude/rules/harness-codex.md
 python3 -c 'import json; from pathlib import Path; h=json.loads(Path("hooks.json").read_text(encoding="utf-8")); assert any(x.get("matcher") == "^Bash$" for x in h["hooks"]["PreToolUse"]); assert all("commandWindows" in y for x in h["hooks"]["PreToolUse"] for y in x["hooks"])' \
   || fail "Codex hooks.json 파싱·Bash matcher·Windows 명령 계약 위반"
@@ -808,7 +529,7 @@ grep -qF 'codex-runtime.md' "$CODEX_MD" || fail "Codex 문서에서 역할 매�
 [ -f .claude/skills/gx-work/references/codex-roles/index.json ] || fail "Codex 역할 인덱스 누락"
 [ "$FAIL" -eq 0 ] && ok "Codex 훅 JSON·어댑터·역할 매핑 링크 확인"
 
-echo "[31/36] 린트 번호 크로스레퍼런스 정합"
+echo "[27/27] 린트 번호 크로스레퍼런스 정합"
 # 분모가 오를 때마다 문서가 인용하는 [N/M]이 뒤처진다. 26→29 전환에서 7곳이 드리프트해
 # 전용 커밋으로 고친 이력이 있고(6fc3e96), 29→30에서 또 재발했다. 기계로 고정한다.
 # 대상은 살아있는 문서만 — docs/·CHANGELOG는 과거 릴리스의 역사 기록이라 그때의 분모가 맞다.
@@ -824,93 +545,6 @@ if [ -n "$XREF_BAD" ]; then
   printf '%s\n' "$XREF_BAD" | sed 's/^/         /'
 fi
 [ "$FAIL" -eq 0 ] && ok "린트 번호 크로스레퍼런스 ${LINT_TOTAL}건 정합 확인"
-
-echo "[32/36] gx-tdd 지시문 바이트 예산"
-# 오케스트레이터가 사이클마다 읽는 파일의 상한. 설계: docs/specs/2026-09-07-tdd-density-rhythm-design.md D3
-for spec in ".claude/skills/gx-tdd/SKILL.md:63000" ".claude/skills/gx-tdd/phases/phase-setup.md:22000"; do
-  f=${spec%%:*}; max=${spec##*:}
-  [ -f "$f" ] || { fail "예산 대상 파일 부재: $f"; continue; }
-  sz=$(tr -d '\r' <"$f" | wc -c | tr -d ' ')
-  [ "$sz" -le "$max" ] || fail "지시문 예산 초과: $f ${sz}B > ${max}B (추출·압축·조건부 로드로 줄일 것)"
-done
-# 조건부 로드 포인터 — phase-setup이 보조 파일을 조건부로만 Read하고, 작업 ID 없음 경로도 닿는지 (최종 리뷰 I1 회귀 방지)
-SETUP=.claude/skills/gx-tdd/phases/phase-setup.md
-grep -qF 'Read("setup-resume.md")' "$SETUP" || fail "setup-resume.md 포인터 누락: phase-setup.md"
-grep -qF 'ARGS[0]이 있고 `--resume`이 없으면' "$SETUP" || fail "setup-resume 조건부 로드 조건 누락: phase-setup.md"
-grep -qF 'Read("setup-work.md")' "$SETUP" || fail "setup-work.md 포인터 누락: phase-setup.md"
-grep -qF '계획이 있으나 작업 ID가 지정되지 않은 경우' "$SETUP" || fail "작업 ID 없음 경로의 setup-work 소절 포인터 누락: phase-setup.md"
-
-[ "$FAIL" -eq 0 ] && ok "SKILL.md ≤ 63000B · phase-setup.md ≤ 22000B · 조건부 로드 포인터 4건"
-
-echo "[33/36] gx-tdd 세션 IMPLEMENT 계약"
-# 설계: docs/specs/2026-09-07-tdd-density-rhythm-design.md D1·D2
-IMPL=.claude/skills/gx-tdd/phases/phase-implement.md
-grep -q '세션 IMPLEMENT 절차' "$IMPL" || fail "세션 IMPLEMENT 절차 블록 누락: phase-implement.md"
-grep -q -- '--isolated' "$IMPL" || fail "격리 경로 플래그(--isolated) 누락: phase-implement.md"
-grep -q -- '--isolated' .claude/skills/gx-tdd/SKILL.md || fail "--isolated 플래그 참조 누락: gx-tdd SKILL.md"
-grep -q -- '--isolated' .claude/skills/gx-tdd/phases/phase-setup.md || fail "--isolated flags 기록 규칙 누락: phase-setup.md"
-grep -q 'git hash-object' "$IMPL" || fail "테스트 무결성(해시) 검증 누락: phase-implement.md"
-grep -q 'focused 집합 직접 실행' "$IMPL" || fail "focused 직접 실행 검증 누락: phase-implement.md"
-grep -q 'model: "opus"' "$IMPL" || fail "fix 라운드 4~5 격상 디스패치 누락: phase-implement.md"
-grep -q '태스크 수 가드' "$IMPL" || fail "태스크 수 가드 누락: phase-implement.md"
-grep -q '작성 범위 — 테스트 집합' "$IMPL" || fail "red-writer 테스트 집합 작성 범위 누락: phase-implement.md"
-grep -q '세션 IMPLEMENT' .claude/skills/gx-tdd/phases/phase-review.md || fail "정리 모드 세션 경로 누락: phase-review.md"
-[ "$FAIL" -eq 0 ] && ok "세션 IMPLEMENT 절차·--isolated 3곳·무결성 검증·격상 디스패치·태스크 수 가드·테스트 집합 확인"
-
-echo "[34/36] gx-tdd 태스크 리뷰 계약"
-# 설계: docs/specs/2026-09-09-superpowers-gap-design.md D1
-IMPL=.claude/skills/gx-tdd/phases/phase-implement.md
-SEC=$(awk '/^### Step 2-V: 태스크 리뷰/{f=1} /^## Step 3: 정체 감지/{f=0} f' "$IMPL")
-[ -n "$SEC" ] || fail "Step 2-V 태스크 리뷰 절 누락: phase-implement.md"
-awk '/^### Step 2-V: 태스크 리뷰/{f=1} f && /^## Step 3: 정체 감지/{found=1; exit} END{exit !found}' "$IMPL" || fail "Step 2-V 절이 Step 3 앞에 있지 않다 (구간 검사가 파일 끝까지 늘어난다): phase-implement.md"
-for s in '프로덕션 파일이 2개 이상' 'fix-round' 'reports/t{N}-diff.txt' 'reports/t{N}-review.md' 'reports/t{N}-diff-r{r}.txt' 'model: "sonnet"' 'subagent_type="oh-my-gx:reviewer"' 'deferred-minors' 'NOT ADDRESSED' 'GIT_INDEX_FILE' 'NO QUALITY VERDICT UNTIL SPEC VERDICT IS RENDERED' '발견 단계의 목표는 커버리지다' 'RED 재호출' 'TASK_DIFF_FAILED' 'core.quotePath=false'; do
-  printf '%s' "$SEC" | grep -F "$s" >/dev/null || fail "태스크 리뷰 계약 문구 누락($s): phase-implement.md Step 2-V"
-done
-grep -qF '## 태스크 범위 모드' agents/reviewer.md || fail "태스크 범위 모드 절 누락: agents/reviewer.md"
-grep -qF '## 재리뷰 판정' agents/reviewer.md || fail "재리뷰 판정 표 형식 누락: agents/reviewer.md"
-grep -qF '[태스크 리뷰 유예 Minor' .claude/skills/gx-tdd/phases/phase-review.md || fail "유예 Minor 전달 누락: phase-review.md Task A"
-grep -qF '태스크 범위 모드' <(skill_contract_text .claude/skills/gx-tdd/SKILL.md) || fail "태스크 범위 모드 언급 누락: gx-tdd SKILL.md"
-[ "$FAIL" -eq 0 ] && ok "Step 2-V 절·순서·발동 조건·diff/report 경로·sonnet 디스패치·RED 재호출·재리뷰·유예 Minor 전달·핵심 문장 확인"
-
-echo "[35/36] gx-tdd 구현 내부 게이트 판정 계약"
-# 설계: docs/specs/2026-09-09-superpowers-gap-design.md D2
-IMPL=.claude/skills/gx-tdd/phases/phase-implement.md
-REV=.claude/skills/gx-tdd/phases/phase-review.md
-COMP=.claude/skills/gx-tdd/phases/phase-complete.md
-grep -qF '## 판정 기록 (Rulings)' "$IMPL" || fail "판정 기록 규약 절 누락: phase-implement.md"
-for s in '· Ruling: ' '**판정.**' '**근거.**' '**틀리면.**' '## 과잉 구현 정리' '설계 예약' '**기본값 표**' '| phase-review 4c security MEDIUM |' '판정: {N}건' 'pr-rulings.md'; do
-  grep -qF "$s" "$IMPL" || fail "판정 규약 문구 누락($s): phase-implement.md"
-done
-grep -qF '정리할까요?' "$IMPL" && fail "폐지된 과잉 구현 질문 잔존: phase-implement.md verify_implement 5"
-grep -qF '동작 불변 정리를 수행할까요' "$REV" && fail "폐지된 4b 질문 잔존: phase-review.md"
-grep -qF '"수정할까요?" 확인' "$REV" && fail "폐지된 4c 질문 잔존: phase-review.md"
-grep -qF 'Ruling: review 동작 불변 정리' "$REV" || fail "4b 판정 기록 지시 누락: phase-review.md"
-grep -qF 'Ruling: review Minor' "$REV" || fail "4c 판정 기록 지시 누락: phase-review.md"
-grep -qF 'reports/review-deferred.md' "$REV" || fail "Deferred 목록 파일 누락: phase-review.md"
-grep -qF '## Rulings' "$COMP" || fail "pr-rulings Rulings 절 누락: phase-complete.md"
-grep -qF -- '--extra-section ${DEV_DIR}/pr-rulings.md' "$COMP" || fail "extra-section 전달 누락: phase-complete.md Step 2-2"
-grep -qF '## Rulings' .claude/skills/gx-pull-request/SKILL.md || fail "PR 본문 Rulings 무요약 규칙 누락: gx-pull-request SKILL.md"
-[ "$FAIL" -eq 0 ] && ok "판정 규약 절·기본값 표·폐지 질문 3곳 부재·4b/4c 기록 지시·Deferred·PR 노출 확인"
-
-echo "[36/36] 도메인 컨텍스트 주입 계약"
-# 설계: docs/specs/2026-09-09-superpowers-gap-design.md D3 — tdd/dev 쌍둥이를 함께 검사한다
-for f in .claude/skills/gx-tdd/phases/phase-setup.md; do
-  SEC=$(awk '/^[0-9]+\. \*\*도메인 컨텍스트 탐색\*\*/{f=1} /^[0-9]+\. \*\*외부 규격 참조 탐색\*\*/{f=0} f' "$f")
-  [ -n "$SEC" ] || fail "도메인 컨텍스트 탐색 절 누락: $f"
-  for s in 'README.md' 'status.md' 'glossary.md' 'architecture.md' '미반영' '우선순위' '4요소'; do
-    printf '%s' "$SEC" | grep -F "$s" >/dev/null || fail "도메인 컨텍스트 구성 요소($s) 누락: $f"
-  done
-done
-for f in .claude/skills/gx-tdd/phases/phase-requirements.md; do
-  grep -qF 'FR ID를 인용' "$f" || fail "미반영 항목 FR 인용 지시 누락: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-design.md; do
-  grep -qF '도메인 컨텍스트 (DOMAIN_CONTEXT가 있으면 용어·아키텍처만)' "$f" || fail "architect 도메인 컨텍스트 전달 누락: $f"
-done
-for f in .claude/skills/gx-tdd/phases/phase-complete.md; do
-  grep -qF 'status.md 미반영' "$f" || fail "인용 FR 행 매칭 규칙 누락: $f"
-done
-[ "$FAIL" -eq 0 ] && ok "setup 4요소·requirements FR 인용·design 전달·complete 행 매칭 (tdd/dev) 확인"
 
 if [ "$FAIL" -ne 0 ]; then
   echo "정합성 린트 실패 — 위 FAIL 항목을 수정하세요."

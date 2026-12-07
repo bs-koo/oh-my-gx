@@ -108,82 +108,8 @@ class TaskFocusedCommandTests(unittest.TestCase):
 
 
 class TestExecutionContractTests(unittest.TestCase):
-    def test_review_and_verify_share_selection_and_exact_evidence_contract(self):
-        verify = (ROOT / '.claude/skills/gx-verify/SKILL.md').read_text(encoding='utf-8')
-        review = (ROOT / '.claude/skills/gx-tdd/phases/phase-review.md').read_text(encoding='utf-8')
-        self.assertIn('test-execution.md', verify)
-        self.assertIn('test-execution.md', review)
-        self.assertNotIn('캐시된 결과 사용 금지. **반드시 새로 실행**.', verify)
-        reference = ROOT / '.claude/skills/gx-tdd/references/test-execution.md'
-        self.assertTrue(reference.is_file())
-        text = reference.read_text(encoding='utf-8')
-        for token in ('--ownership-file', '--run-id', 'configHash', '0건', 'buildOnly', '전체 폴백'):
-            self.assertIn(token, text)
-
     def read(self, relative):
         return (ROOT / '.claude/skills' / relative).read_text(encoding='utf-8')
-
-    def section(self, text, start, end):
-        return text[text.index(start):text.index(end, text.index(start))]
-
-    def test_plan_failure_known_failures_and_long_runs_have_one_contract(self):
-        text = self.read('gx-tdd/references/test-execution.md')
-        failure = self.section(text, '## 계획 실패 처리', '## 기존 실패')
-        for token in ('한 번', 'config 수정안', '`test-plan-override`', '`command`', '`scope`', '`reason`',
-                      '즉흥', '금지', '다시 묻지 않고'):
-            self.assertIn(token, failure)
-        # M2: the override run leaves reusable proof; Codex receives the command in a second step.
-        for token in ('gx-test-plan.py override', '`type: test-plan-override`', '`reuse`', '`record`',
-                      'gx-commit', 'codex-questions.md', '후속 질문'):
-            self.assertIn(token, failure)
-        self.assertNotIn('helper 증거 재사용은 하지 않으며', failure)
-        known = self.section(text, '## 기존 실패', '## 긴 실행과 시간 초과')
-        for token in ('`known-failures`', '새 실패', '보고만', '기존 실패 해소', '실제 사용자 응답',
-                      '`--continue`', '`-fae`'):
-            self.assertIn(token, known)
-        # H2: known failures are compared with the baseline count recorded at Step 0.5.
-        for token in ('record --baseline', '`baseline-tests.json`', '실행 수를 대조할 기준이 없음', 'plan --full'):
-            self.assertIn(token, self.section(text, '## 실행과 재사용', '## 계획 실패 처리'))
-        self.assertRegex(text, r'`context/` 아래 Markdown 문서\(`\.md`')
-        long_run = self.section(text, '## 긴 실행과 시간 초과', '## 빌드와 경고')
-        for token in ('`timeouts.build`', '600000', '`durationSeconds`', 'run_in_background', 'write_stdin',
-                      '사유', '지난 소요', '다음', '테스트 실패 아님', '백그라운드로 재실행', 'RED로 간다'):
-            self.assertIn(token, long_run)
-        self.assertIn('--known-failures-file', text)
-        self.assertIn('--duration-seconds', text)
-        self.assertRegex(text, r'`context/`[^\n]*테스트 선택 입력에서만[^\n]*지문에는 그대로 포함')
-        self.assertRegex(text, r'선택 제외 경로[^\n]*같은 focused 범위로 다시 실행')
-        adaptation = self.read('gx-tdd/references/harness-adaptation.md')
-        row = next(line for line in adaptation.splitlines() if 'run_in_background' in line)
-        self.assertIn('write_stdin', row)
-        self.assertNotIn('미지원', row)
-
-    def test_verify_blocks_only_new_failures_and_hides_internal_identifiers(self):
-        verify = self.read('gx-verify/SKILL.md')
-        self.assertNotIn('증거 없이 다음 단계 진입 불가', verify)
-        self.assertNotIn('7c9e814:3ca970cc12ab', verify)
-        self.assertNotIn('300000', verify)
-        judgement = self.section(verify, '판정 (아래 순서로', '### Step 5-A')
-        self.assertIn('`known-failures` 밖의 **새** 테스트 실패', judgement)
-        self.assertIn('test-plan-override', self.section(verify, '### Step 1:', '### Step 2:'))
-        self.assertIn('Read("references/output.md")', verify)
-        output = self.read('gx-verify/references/output.md')
-        user = self.section(output, '## 사용자 줄', '## 기록용 블록')
-        self.assertNotIn('verify-fingerprint', user)
-        self.assertIn('기존 실패', user)
-        self.assertIn('verify-fingerprint', output.split('## 기록용 블록', 1)[1])
-
-    def test_review_fixes_behavior_defects_by_default_and_repairs_in_session(self):
-        review = self.read('gx-tdd/phases/phase-review.md')
-        handling = self.section(review, '# 4a:', '# 4b:')
-        self.assertNotIn('동작 결함을 RGR 사이클로 수정할까요', handling)
-        self.assertIn('Ruling: review 동작 결함 RGR 수정', handling)
-        self.assertRegex(handling, r'if [^\n]*범위[^\n]*AC[^\n]*:\n\s+AskUserQuestion')
-        gate = self.section(review, '## Step 0: Mechanical Gate', '## Step 1:')
-        self.assertRegex(gate, r'`execution-method: session`이면 implementer를 디스패치하지 않고 \*\*세션이 직접\*\*')
-        self.assertIn('테스트 파일 무변경', gate)
-        self.assertIn('`known-failures`', gate)
-        self.assertIn('test-plan-override', gate)
 
     def test_composite_hint_example_runs_once_from_repository_root(self):
         hints = self.read('gx-setup/references/project-type-hints.md')
