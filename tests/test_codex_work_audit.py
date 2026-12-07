@@ -125,7 +125,7 @@ class ContextBoundaryTests(unittest.TestCase):
     def test_stale_owner_references_are_removed(self):
         ignore = read(REFS / "dev-ignore-check.md")
         self.assertNotIn("gx-work·gx-tdd(phase-setup Step 6)", ignore)
-        self.assertIn("gx-tdd(phase-setup Step 6)", ignore)
+        self.assertNotIn("phase-setup", ignore)
         self.assertNotIn("/gx-work·/gx-tdd가 PRD", read(CONTEXT / "modes/create.md"))
         self.assertNotIn("gx-work·gx-tdd의 AC 상한", read(CONTEXT / "modes/plan.md"))
 
