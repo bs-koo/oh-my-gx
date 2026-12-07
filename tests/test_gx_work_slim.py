@@ -26,6 +26,7 @@ current-step: "원인 확인, 수정 전"
 """
 
 LINK = re.compile(r"\]\(([^)\s]+)\)|Read\(\"([^\"]+)\"\)")
+TICK = re.compile(r"`((?:\.\./)*(?:gx-[\w-]+/)?(?:references|phases)/[\w./-]+\.md)`")
 
 
 def broken_links(roots, only=()):
@@ -61,6 +62,19 @@ class SlimSkillTests(unittest.TestCase):
     def test_other_skills_do_not_point_to_removed_files(self):
         everything = sorted(path for path in SKILLS.glob("gx-*") if path.is_dir())
         self.assertEqual(broken_links(everything, only=("gx-tdd/", "gx-work/", "gx-verify/")), [])
+
+    def test_backticked_reference_paths_exist_in_some_skill(self):
+        """링크가 아닌 `references/x.md` 표기도 어느 스킬엔가 실제로 있어야 한다(다른 스킬 폴더를 말로 가리키는 경우 포함)."""
+        everything = sorted(path for path in SKILLS.glob("gx-*") if path.is_dir())
+        missing = []
+        for root in everything:
+            for path in sorted(root.rglob("*.md")):
+                for match in TICK.finditer(path.read_text(encoding="utf-8-sig")):
+                    target = match.group(1)
+                    bases = [path.parent, root, SKILLS, *everything]
+                    if not any((base / target).resolve().is_file() for base in bases):
+                        missing.append(f"{path.relative_to(ROOT).as_posix()}: {target}")
+        self.assertEqual(missing, [])
 
 
 class MinimalStateTests(unittest.TestCase):

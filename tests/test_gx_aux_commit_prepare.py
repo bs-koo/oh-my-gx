@@ -1,4 +1,5 @@
 """커밋 준비(prepare) 한 번 호출, 민감 파일 기본 제외, 삭제 경로 지정의 실제 Git 동작."""
+import importlib.util
 import json
 
 from test_gx_aux_delivery import INDEX, DeliveryFixture
@@ -57,3 +58,24 @@ class CommitPrepareTests(DeliveryFixture):
         self.write(self.root, 'app.txt', 'changed\n')
         self.helper(INDEX, {'action': 'prepare', 'cwd': str(self.root), 'paths': ['no-such-file.txt']}, success=False)
         self.assertEqual(self.staged(), [])
+
+    def test_prepare_keeps_the_snapshot_when_restore_fails(self):
+        """되돌리기까지 실패하면 원래 스테이징의 유일한 사본을 지우지 않고 위치를 알린다."""
+        spec = importlib.util.spec_from_file_location('gx_commit_index', INDEX)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        original = module.run
+
+        def failing(payload):
+            if payload['action'] in ('stage', 'restore'):
+                raise ValueError(payload['action'] + ' 실패')
+            return original(payload)
+
+        module.run = failing
+        self.write(self.root, 'app.txt', 'changed\n')
+        with self.assertRaises(ValueError) as caught:
+            module.prepare(self.root, {'cwd': str(self.root)})
+        kept = self.snapshots()
+        self.assertEqual(len(kept), 1)
+        self.assertIn(kept[0], str(caught.exception))
+

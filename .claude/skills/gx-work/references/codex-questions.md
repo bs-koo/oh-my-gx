@@ -57,4 +57,4 @@ pending 질문은 `answer`가 `decisions.md`에 같은 id로 기록한다. Claud
 
 완료 후 hook 중복 제거는 같은 `question_set_id`가 payload에 명시되고 실제 marker까지 일치할 때만 적용한다. token 없는 raw 동기 이벤트는 새로운 독립 질문일 수 있어 정상 기록한다. helper의 동일 token 재시도는 중복 없이 처리되지만 token 없는 지연 hook의 이벤트 동일성을 자동 증명하지 않는다.
 
-후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답이면 원래 질문을 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에만 기존 state.md의 phase 순서를 진행한다. main status를 `completed`로 바꾸거나 미완료 phase를 완료로 표시해서 대기를 숨기지 않는다.
+후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답이면 원래 질문을 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에만 state.md의 목표와 남은 일을 이어간다. main status를 `completed`로 바꾸거나 미완료 phase를 완료로 표시해서 대기를 숨기지 않는다.

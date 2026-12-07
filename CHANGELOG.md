@@ -11,14 +11,16 @@
 - state.md는 최소 필드만 쓴다(`pipeline`·`status`·`verify-status`·`verify-fingerprint`·`run-id`·`goal`·`stop-at`·`branch`·`base`·`work-id`·`current-step`). v3.x에서 시작한 작업은 목표와 계획을 읽어 이어가지만, 진행 중인 작업은 끝낸 뒤 업데이트하는 것을 권장한다.
 - gx-tdd가 테스트 계획 helper(`gx-test-plan.py`)와 문서 대조 helper(`development.py`)를 기본으로 실행하지 않는다. 설정이 맞지 않을 때 나오던 "buildOnly required …" 확인 질문이 사라진다. 관련 테스트는 config `projectTypes`의 `focusedTest`·`test`·`buildOnly`를 직접 읽어 실행한다.
 - W가 없는 작업은 요구사항 원장과 작업 계획에 자동으로 등록하지 않는다. 요청하면 gx-context로 등록한다.
-- gx-commit: 보호 브랜치에서는 묻지 않고 작업 브랜치를 만들어 커밋한다. 민감 파일 후보는 묻지 않고 기본으로 뺀다. 커밋 뒤 context 동기화 질문을 없앴다. gx-tdd 기록이 없는 단독 커밋은 커밋 전에 테스트·빌드를 실행하지 않는다. `--skip-context-sync` 인자를 없앴다.
+- 독립 리뷰(reviewer)와 보안 감사(security-auditor), 테스트 무결성 점검은 더 이상 매번 거치는 단계가 아니다. 작업 크기를 보고 필요할 때 쓰며, "리뷰까지 해줘"처럼 요청하면 한다.
+- gx-tdd가 작업을 끝낼 때 하던 "아키텍처 맵 갱신" 제안을 없앴다. 필요하면 gx-visualize를 직접 요청한다.
+- gx-commit: 보호 브랜치에서는 묻지 않고 작업 브랜치를 만들어 커밋한다. 민감 파일 후보는 묻지 않고 기본으로 뺀다. 커밋 뒤 context 동기화 질문을 없앴다. gx-tdd 기록이 없는 단독 커밋은 커밋 전에 테스트·빌드를 실행하지 않고 보고에 "커밋 전 검증 안 함"이라고 적는다. `--skip-context-sync` 인자를 없앴다.
 - gx-pull-request: `--background`·`--extra-section` 인자를 없앴다. 대상 브랜치는 인자 → state.md의 `base` → `conventions.baseBranch` → 갈라져 나온 브랜치 순으로 정하고 가릴 수 없을 때만 묻는다. 이미 열린 PR이 있으면 새 커밋만 올린다. Google Chat 알림이 설정돼 있지 않으면 안내를 출력하지 않는다.
 - 프롬프트 계약 행동 테스트(`scripts/behavior-tests.sh`)와 삭제된 지시문의 문구를 고정하던 테스트·린트 항목을 삭제했다. 린트는 36항목에서 27항목이 됐다.
 
 ### Added
 
 - 완료 기준에 앱 실행 확인을 넣었다. 화면·API·쿼리처럼 실행 결과가 바뀌는 변경이면 작업마다 완료 직전에 한 번 앱을 띄워 직접 확인한다. 떠 있는 로컬 서버가 있으면 그대로 쓰고, Docker가 꺼져 있으면 켜지 않으며, 실행하지 못하면 이유와 직접 확인할 방법을 보고한다.
-- `gx-commit-index.py`에 `prepare`를 추가했다. 스테이징과 제외 확인을 한 번에 하고, 실패하면 스테이징을 원래대로 되돌린다. 민감 파일 후보(`sensitiveFilePatterns`)는 `allowSensitive`에 없으면 뺀다.
+- `gx-commit-index.py`에 `prepare`를 추가했다. 스테이징과 제외 확인을 한 번에 하고, 실패하면 스테이징을 원래대로 되돌리고, 되돌리기까지 실패하면 원래 index 사본을 남기고 위치를 알린다. 민감 파일 후보(`sensitiveFilePatterns`)는 `allowSensitive`에 없으면 뺀다.
 - 실제 모델 스모크(`tests/smoke/smoke.py`, `tests/smoke/smoke_commit.py`)를 추가했다. 작은 저장소에서 안전 동작 10가지를 파일과 git 상태로 판정한다. Codex CLI용(`tests/smoke/smoke_codex.py`)은 그중 4가지를 확인한다.
 - 지시문이 다시 불어나지 않게 하는 장치를 두었다. 다섯 `SKILL.md`의 8KB 상한 테스트(`tests/test_gx_work_slim.py`)와, 같은 종류의 실패가 두 번 있어야 지시를 추가한다는 규칙(`gx-tdd/references/maintenance-notes.md`)이다.
 

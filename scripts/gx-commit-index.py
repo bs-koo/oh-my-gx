@@ -142,7 +142,7 @@ def is_sensitive(path, patterns):
 def prepare(root, payload):
     """snapshot → stage → assert-excluded를 한 번에 한다. 민감 파일 후보는 allowSensitive에 없으면 뺀다.
 
-    실패하면 index를 원래대로 두고 snapshot을 남기지 않는다. 커밋은 호출자가 git commit으로 실행한다(훅이 본다).
+    실패하면 index를 원래대로 두고 snapshot을 남기지 않는다. 되돌리기까지 실패하면 snapshot을 남기고 위치를 알린다. 커밋은 호출자가 git commit으로 실행한다(훅이 본다).
     """
     base = {'cwd': payload['cwd']}
     head = identity(root)[0]
@@ -162,8 +162,9 @@ def prepare(root, payload):
     except Exception:
         try:
             run({**base, 'action': 'restore', 'snapshot': snapshot})
-        finally:
-            shutil.rmtree(snapshot, ignore_errors=True)
+        except Exception as failed:
+            raise ValueError(f'스테이징을 되돌리지 못했습니다({failed}). 원래 index는 {snapshot}에 보존했습니다') from failed
+        shutil.rmtree(snapshot, ignore_errors=True)
         raise
     names = git(root, 'diff', '--cached', '--name-status', '--no-renames', '-z',
                 *([head] if head else [])).stdout.decode('utf-8').split('\x00')

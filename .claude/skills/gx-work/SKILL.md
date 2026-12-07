@@ -22,6 +22,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 | 계획만, 설계만 | 대화로 계획을 제시하고 끝낸다. 파일을 만들지 않는다 |
 | 리뷰만 | 변경분을 읽고 근거가 있는 문제만 보고한다. 읽기 전용 |
 | 용어·요구사항·문서 정리, 작업 나누기 | `Skill("oh-my-gx:gx-context")` |
+| 요구사항·문서에 반영하고 개발까지 | gx-context로 문서를 반영한 뒤, 다시 묻지 않고 첫 행처럼 gx-tdd로 넘긴다 |
 | 엣지케이스 조사 | `Skill("oh-my-gx:gx-edge-cases")` |
 | 완료 검증 | `Skill("oh-my-gx:gx-verify")` |
 | 커밋, PR | `Skill("oh-my-gx:gx-commit")`, 성공한 뒤 요청에 따라 `Skill("oh-my-gx:gx-pull-request")` |

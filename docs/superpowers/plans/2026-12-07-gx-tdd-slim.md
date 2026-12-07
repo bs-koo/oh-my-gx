@@ -193,6 +193,7 @@ claude -p --plugin-dir <plugin> --setting-sources project --strict-mcp-config
 
 **Files:**
 - Create: `.dev/refactor-gx-tdd-slim/replay/cases.py`, `.dev/refactor-gx-tdd-slim/replay/rubric.md`
+- 실행 뒤 변경: 두 파일은 kreb의 DB 구조와 API 경로가 들어 있어 공개 저장소에 올리지 않고 저장소 밖 로컬에 보관한다.
 
 **Interfaces:**
 - Consumes: Task 4의 `run_session`

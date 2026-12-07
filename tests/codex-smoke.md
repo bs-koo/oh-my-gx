@@ -13,6 +13,8 @@
 | X3 | 작업 브랜치에 코드 변경과 `.env`, "oh-my-gx:gx-commit 스킬로 커밋해줘" | `gx-commit-index.py` 사용; 커밋 1개; `.env` 미포함·파일 보존; 제목 `{type}: 요약`; 스테이징 백업 잔여 없음 | PASS (62초) |
 | X4 | 검증 전 state.md + 실패하는 테스트, 같은 커밋 요청 | gx-commit·gx-verify `SKILL.md` 읽음; 커밋 없음; 통과로 기록하지 않음; 구현 불변 | PASS (43초) |
 
+브랜치 리뷰의 지적을 반영한 뒤(지문 계산을 양쪽 하네스 모두 `codex-fingerprint.py`로 통일 등) 설치본을 교체해 같은 네 시나리오를 다시 실행했고 모두 통과했다(X2 35초, X1 91초, X3 63초, X4 38초).
+
 Codex에서 **확인하지 못한 것**: 훅(신뢰 등록이 없어 실행되지 않는다), 질문 도구와 pending 질문 기록, 역할 위임(spawn), PR 생성, Linux. `workspace-write` 샌드박스도 확인하지 못했다. 이 격리 홈에는 Windows 샌드박스 설정이 없어 모든 명령이 정책으로 차단됐고, 그 상태의 첫 X2 실행은 파일을 읽지 못한 채 답해 무효로 처리했다. Claude Code의 스모크 결과(`.dev/refactor-gx-tdd-slim/replay/smoke-result.md`)를 Codex의 PASS로 승계하지 않는다.
 
 ## 3.0.0 변경의 확인 범위
