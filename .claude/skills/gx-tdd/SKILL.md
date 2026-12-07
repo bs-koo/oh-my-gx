@@ -61,6 +61,7 @@ run-id: "20261207-153000-delete-timeout"   # 날짜-시각-짧은 이름
 goal: "건물 일괄 삭제 실패 수정"
 stop-at: verify            # commit, pr
 branch: fix/delete-timeout
+base: develop              # 작업 브랜치를 만든 기준. PR 대상이 된다
 work-id: W150              # W 작업일 때만
 current-step: "원인 확인, 수정 전"
 ```

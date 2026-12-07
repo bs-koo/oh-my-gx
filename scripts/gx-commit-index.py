@@ -125,13 +125,55 @@ def dev_exclusions(root, candidate_paths, mode):
     return local, large
 
 
-def preview(root, payload):
-    excluded = paths(payload.get('excludes', []))
+def sensitive_patterns(root):
     config_path = root / '.claude/config.json'
     config = json.loads(config_path.read_text(encoding='utf-8-sig')) if config_path.is_file() else {}
     sensitive = config.get('sensitiveFilePatterns', [])
     if not isinstance(sensitive, list) or any(not isinstance(p, str) for p in sensitive):
         raise ValueError('sensitiveFilePatterns는 문자열 배열이어야 합니다')
+    return sensitive
+
+
+def is_sensitive(path, patterns):
+    return any(fnmatch.fnmatchcase(path, pattern) or ('/' not in pattern and fnmatch.fnmatchcase(Path(path).name, pattern))
+               for pattern in patterns)
+
+
+def prepare(root, payload):
+    """snapshot → stage → assert-excluded를 한 번에 한다. 민감 파일 후보는 allowSensitive에 없으면 뺀다.
+
+    실패하면 index를 원래대로 두고 snapshot을 남기지 않는다. 커밋은 호출자가 git commit으로 실행한다(훅이 본다).
+    """
+    base = {'cwd': payload['cwd']}
+    head = identity(root)[0]
+    staged, changed, untracked = candidates(root, head)
+    allowed = set(paths(payload.get('allowSensitive', [])))
+    patterns = sensitive_patterns(root)
+    sensitive = sorted(p for p in (set(changed + untracked) | staged) - {''}
+                       if is_sensitive(p, patterns) and p not in allowed)
+    excludes = paths(payload.get('excludes', []))
+    excludes = excludes + [p for p in sensitive if p not in excludes]
+    snapshot = run({**base, 'action': 'snapshot'})['snapshot']
+    try:
+        result = run({**base, 'action': 'stage', 'snapshot': snapshot, 'paths': payload.get('paths'),
+                      'excludes': excludes, 'untrack': payload.get('untrack', []),
+                      'devArtifacts': payload.get('devArtifacts')})
+        run({**base, 'action': 'assert-excluded', 'snapshot': snapshot})
+    except Exception:
+        try:
+            run({**base, 'action': 'restore', 'snapshot': snapshot})
+        finally:
+            shutil.rmtree(snapshot, ignore_errors=True)
+        raise
+    names = git(root, 'diff', '--cached', '--name-status', '--no-renames', '-z',
+                *([head] if head else [])).stdout.decode('utf-8').split('\x00')
+    files = [{'status': names[i], 'path': names[i + 1]} for i in range(0, len(names) - 1, 2)]
+    return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': files}
+
+
+def preview(root, payload):
+    excluded = paths(payload.get('excludes', []))
+    sensitive = sensitive_patterns(root)
     head, branch = identity(root)
     staged, changed, untracked = candidates(root, head)
     local, large = dev_exclusions(root, (set(changed + untracked) | staged) - {''}, payload.get('devArtifacts'))
@@ -147,8 +189,7 @@ def preview(root, payload):
             reasons.append('devArtifacts: local — .dev 작업 기록은 이 PC에만 둠')
         if path in large:
             reasons.append('50MiB 초과 .dev 파일')
-        if any(fnmatch.fnmatchcase(path, pattern) or ('/' not in pattern and fnmatch.fnmatchcase(Path(path).name, pattern))
-               for pattern in sensitive):
+        if is_sensitive(path, sensitive):
             reasons.append('민감 파일 후보 — 실제 커밋 시 기존 확인 절차 적용')
         if path not in changed and path not in untracked:
             reasons.append('작업 트리는 HEAD와 동일 — 전체 스테이징 시 해제 후보')
@@ -168,6 +209,8 @@ def run(payload):
         return preview(root, payload)
     if payload['action'] == 'accept-risk':
         return accept_risk(root)
+    if payload['action'] == 'prepare':
+        return prepare(root, payload)
     index = Path(text(root, 'rev-parse', '--git-path', 'index'))
     index = index if index.is_absolute() else root / index
     index = index.parent.resolve() / index.name
@@ -246,7 +289,16 @@ def run(payload):
                     if selected is None:
                         git(root, 'add', '-A', index=staged_index)
                     elif selected:
-                        git(root, '--literal-pathspecs', 'add', '-A', '--', *selected, index=staged_index)
+                        # 이미 `git rm`으로 staged된 삭제는 작업 트리와 index 어디에도 없어 add가 pathspec 오류를 낸다.
+                        # HEAD에 있던 경로면 삭제가 이미 담긴 것이므로 add에서만 빼고, 어디에도 없던 경로는 그대로 오류로 둔다.
+                        gone = [p for p in selected if not (root / p).exists()
+                                and git(root, 'ls-files', '--error-unmatch', '--', ':(literal)' + p, check=False,
+                                        index=staged_index).returncode
+                                and meta['head'][0]
+                                and git(root, 'cat-file', '-e', f"{meta['head'][0]}:{p}", check=False).returncode == 0]
+                        present = [p for p in selected if p not in gone]
+                        if present:
+                            git(root, '--literal-pathspecs', 'add', '-A', '--', *present, index=staged_index)
                     if meta['head'][0]:
                         git(root, 'reset', '-q', meta['head'][0], '--', *specs, index=staged_index)
                     else:

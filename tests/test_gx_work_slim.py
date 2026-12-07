@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / ".claude/skills"
-SLIM = ("gx-verify", "gx-tdd", "gx-work")
+SLIM = ("gx-verify", "gx-tdd", "gx-work", "gx-commit", "gx-pull-request")
 LIMIT = 8192
 
 MINIMAL_STATE = """pipeline: gx-tdd

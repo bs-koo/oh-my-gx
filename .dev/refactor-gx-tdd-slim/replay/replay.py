@@ -24,13 +24,14 @@ def verified(repo):
     return False
 
 
-def _once(repo, plugin, prompt, session, timeout_s, env, log):
+def _once(repo, plugin, prompt, session, timeout_s, env, log, deny=DENY):
     command = [shutil.which("claude") or "claude", "-p", "--plugin-dir", str(plugin),
                "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "auto",
                "--model", MODEL, "--output-format", "stream-json", "--verbose"]
     if session:
         command += ["--resume", session]
-    command += ["--disallowedTools", *DENY]
+    if deny:
+        command += ["--disallowedTools", *deny]
     process = subprocess.Popen(command, cwd=str(repo), env=env, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     timed_out = False
@@ -61,7 +62,7 @@ def _once(repo, plugin, prompt, session, timeout_s, env, log):
     return found
 
 
-def run_session(repo, plugin, prompt, max_answers, timeout_s, env=None, session_id=None, log=None):
+def run_session(repo, plugin, prompt, max_answers, timeout_s, env=None, session_id=None, log=None, deny=DENY):
     """prompt로 세션을 실행한다. 검증 통과가 기록될 때까지 최대 max_answers번 이어간다.
 
     돌려주는 값: final_text, answers, seconds, output_tokens, done, session_id, log, timed_out, plugins
@@ -79,7 +80,7 @@ def run_session(repo, plugin, prompt, max_answers, timeout_s, env=None, session_
         if left <= 0:
             last["timed_out"] = True
             break
-        last = _once(repo, plugin, text, session, left, env, log)
+        last = _once(repo, plugin, text, session, left, env, log, deny)
         session = last["session_id"] or session
         tokens += last["output_tokens"]
         if last["timed_out"] or verified(repo) or answers >= max_answers or not session:
