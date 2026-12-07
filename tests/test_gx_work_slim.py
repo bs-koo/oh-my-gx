@@ -1,14 +1,29 @@
 """줄인 gx-verify·gx-tdd·gx-work 지시문의 크기와 연결을 확인한다."""
 
+import json
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / ".claude/skills"
-SLIM = ("gx-verify",)
+SLIM = ("gx-verify", "gx-tdd")
 LIMIT = 8192
+
+MINIMAL_STATE = """pipeline: gx-tdd
+status: in_progress
+verify-status: pending
+verify-fingerprint: ""
+run-id: "20261207-153000-delete-timeout"
+goal: "건물 일괄 삭제 실패 수정"
+stop-at: verify
+branch: fix/delete-timeout
+current-step: "원인 확인, 수정 전"
+"""
 
 LINK = re.compile(r"\]\(([^)\s]+)\)|Read\(\"([^\"]+)\"\)")
 
@@ -42,6 +57,26 @@ class SlimSkillTests(unittest.TestCase):
 
     def test_links_in_slim_skills_resolve(self):
         self.assertEqual(broken_links([SKILLS / name for name in SLIM]), [])
+
+
+class MinimalStateTests(unittest.TestCase):
+    def test_route_resumes_minimal_state(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            subprocess.run(["git", "init", "-q", "-b", "fix/delete-timeout", str(root)], check=True, capture_output=True)
+            (root / ".claude").mkdir()
+            (root / ".claude/config.json").write_text(
+                json.dumps({"projectTypes": {"node": {"detect": ["package.json"], "test": "node --test"}}}), encoding="utf-8")
+            (root / "package.json").write_text("{}", encoding="utf-8")
+            state = root / ".dev/fix-delete-timeout/state.md"
+            state.parent.mkdir(parents=True)
+            state.write_text(MINIMAL_STATE, encoding="utf-8")
+            done = subprocess.run([sys.executable, str(ROOT / "scripts/gx-work.py"), "route", "--project-root", str(root),
+                                   "--intent", "resume", "--goal", "이어서 해줘"], capture_output=True)
+            result = json.loads(done.stdout.decode("utf-8"))
+        self.assertEqual(result["action"], "resume", result)
+        self.assertEqual(result["run-id"], "20261207-153000-delete-timeout")
+        self.assertEqual(result["stop-at"], "verify")
 
 
 if __name__ == "__main__":
