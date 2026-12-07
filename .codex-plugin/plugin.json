@@ -1,7 +1,7 @@
 {
   "name": "oh-my-gx",
-  "version": "3.3.0",
-  "description": "프로젝트 지식 관리와 설계·TDD·검증·PR을 지원합니다. v3.3.0에서 gx-cross-review를 읽기 전용 엣지케이스 조사 스킬(gx-edge-cases)로 교체했습니다.",
+  "version": "4.0.0",
+  "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다.",
   "author": {
     "name": "bs-koo",
     "url": "https://github.com/bs-koo"
@@ -28,7 +28,7 @@
   "interface": {
     "displayName": "oh-my-gx",
     "shortDescription": "프로젝트 이해·TDD·엣지케이스 조사·검증·PR",
-    "longDescription": "프로젝트 지식 관리와 설계·TDD·검증·PR을 지원합니다. v3.3.0에서 gx-cross-review를 읽기 전용 엣지케이스 조사 스킬(gx-edge-cases)로 교체했습니다. 구현이 끝난 뒤 직접 호출하거나 gx-work에 조사를 요청하면 코드 근거와 회귀 테스트 제안을 보고합니다.",
+    "longDescription": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다.",
     "developerName": "bs-koo",
     "category": "Developer Tools",
     "capabilities": [

@@ -180,7 +180,7 @@ current-step: "원인 확인, 수정 전"
 
 - 고정본 `D:\SQ\oh-my-gx-trial`을 `claude --plugin-dir D:\SQ\oh-my-gx-trial`로 얹어 쓴다. 설치된 3.3.0 대신 고정본이 불리는 것을 확인했다. 옵션을 빼면 3.3.0으로 돌아간다.
 - 기준선은 11월 kreb 세션 기록이다(질문 횟수, 걸린 시간, 읽은 지시문 양, gx와 superpowers 선택 횟수). 며칠 쓴 뒤 같은 방법으로 새 세션을 분석해 전후를 본다.
-- 작은 저장소 스모크(`.dev/refactor-gx-tdd-slim/replay/smoke.py`)는 유지한다. 스킬을 고칠 때마다 싸게 돌릴 수 있다.
+- 작은 저장소 스모크(`tests/smoke/smoke.py`, `tests/smoke/smoke_commit.py`)는 유지한다. 스킬을 고칠 때마다 싸게 돌릴 수 있다.
 
 **되돌리는 규칙:** 같은 종류의 실패가 두 번 나오면 그 실패를 막는 지시를 한두 문장 추가하고 `maintenance-notes.md`에 근거를 적는다. 한 번뿐이면 기록만 한다.
 

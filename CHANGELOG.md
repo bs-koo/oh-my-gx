@@ -1,5 +1,38 @@
 # Changelog
 
+## v4.0.0 (2026-12-07) — 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 쓴다
+
+### 호환성 변경
+
+- gx-work·gx-tdd·gx-verify·gx-commit·gx-pull-request를 다시 썼다. 진행 순서를 정해 두지 않고 목표, 지켜야 할 제약, 끝났다고 볼 기준만 둔다. 각 `SKILL.md`는 8KB 이하이며 gx-tdd의 단계 문서(`phases/`)와 실행 계약 참조 문서를 삭제했다. 개발 요청 하나에 읽는 지시문이 약 435KB(핵심 모드 기준 추정)에서 약 20KB로 줄었다.
+- 개발 진입 확인, 전체/핵심 모드, 실행 방법(session/subagents) 선택, 작은 작업의 계획 승인 질문을 없앴다. 답에 따라 결과가 달라지거나 되돌리기 어려운 결정만 묻는다. `--core`·`--isolated`·`--phase`·`--handoff`·`--from-plan`은 더 쓰지 않는다(`--phase requirements`·`design`·`review`는 "계획만"·"설계만"·"리뷰만"으로 받는다).
+- 모델 프로파일(표준/에코)은 작업마다 묻지 않는다. gx-setup에서 정한 `modelProfile`과 요청의 "에코로"·"표준으로"를 따른다. `workflowDefaults`의 `mode`·`modelProfile`·`executionMethod`는 쓰지 않는다(`stopAt`만 쓴다).
+- 기본 종료점은 검증과 보고다. gx-work도 종료점을 묻지 않는다. 커밋·PR은 요청했거나 `workflowDefaults.stopAt`에 정했을 때만 한다.
+- state.md는 최소 필드만 쓴다(`pipeline`·`status`·`verify-status`·`verify-fingerprint`·`run-id`·`goal`·`stop-at`·`branch`·`base`·`work-id`·`current-step`). v3.x에서 시작한 작업은 목표와 계획을 읽어 이어가지만, 진행 중인 작업은 끝낸 뒤 업데이트하는 것을 권장한다.
+- gx-tdd가 테스트 계획 helper(`gx-test-plan.py`)와 문서 대조 helper(`development.py`)를 기본으로 실행하지 않는다. 설정이 맞지 않을 때 나오던 "buildOnly required …" 확인 질문이 사라진다. 관련 테스트는 config `projectTypes`의 `focusedTest`·`test`·`buildOnly`를 직접 읽어 실행한다.
+- W가 없는 작업은 요구사항 원장과 작업 계획에 자동으로 등록하지 않는다. 요청하면 gx-context로 등록한다.
+- gx-commit: 보호 브랜치에서는 묻지 않고 작업 브랜치를 만들어 커밋한다. 민감 파일 후보는 묻지 않고 기본으로 뺀다. 커밋 뒤 context 동기화 질문을 없앴다. gx-tdd 기록이 없는 단독 커밋은 커밋 전에 테스트·빌드를 실행하지 않는다. `--skip-context-sync` 인자를 없앴다.
+- gx-pull-request: `--background`·`--extra-section` 인자를 없앴다. 대상 브랜치는 인자 → state.md의 `base` → `conventions.baseBranch` → 갈라져 나온 브랜치 순으로 정하고 가릴 수 없을 때만 묻는다. 이미 열린 PR이 있으면 새 커밋만 올린다. Google Chat 알림이 설정돼 있지 않으면 안내를 출력하지 않는다.
+- 프롬프트 계약 행동 테스트(`scripts/behavior-tests.sh`)와 삭제된 지시문의 문구를 고정하던 테스트·린트 항목을 삭제했다. 린트는 36항목에서 27항목이 됐다.
+
+### Added
+
+- 완료 기준에 앱 실행 확인을 넣었다. 화면·API·쿼리처럼 실행 결과가 바뀌는 변경이면 작업마다 완료 직전에 한 번 앱을 띄워 직접 확인한다. 떠 있는 로컬 서버가 있으면 그대로 쓰고, Docker가 꺼져 있으면 켜지 않으며, 실행하지 못하면 이유와 직접 확인할 방법을 보고한다.
+- `gx-commit-index.py`에 `prepare`를 추가했다. 스테이징과 제외 확인을 한 번에 하고, 실패하면 스테이징을 원래대로 되돌린다. 민감 파일 후보(`sensitiveFilePatterns`)는 `allowSensitive`에 없으면 뺀다.
+- 실제 모델 스모크(`tests/smoke/smoke.py`, `tests/smoke/smoke_commit.py`)를 추가했다. 작은 저장소에서 안전 동작 10가지를 파일과 git 상태로 판정한다. Codex CLI용(`tests/smoke/smoke_codex.py`)은 그중 4가지를 확인한다.
+- 지시문이 다시 불어나지 않게 하는 장치를 두었다. 다섯 `SKILL.md`의 8KB 상한 테스트(`tests/test_gx_work_slim.py`)와, 같은 종류의 실패가 두 번 있어야 지시를 추가한다는 규칙(`gx-tdd/references/maintenance-notes.md`)이다.
+
+### Fixed
+
+- `gx-commit-index.py`: 이미 `git rm`으로 담긴 삭제 경로를 `paths`에 넣으면 pathspec 오류로 실패하던 문제를 고쳤다.
+
+### 확인하지 못한 것
+
+- 실제 GitHub PR 생성, Google Chat 알림, 실제 프로젝트에서의 앱 실행 확인은 실행하지 않았다. 앱 실행 확인은 실사용으로 확인 중이다.
+- Codex는 CLI 0.172.0에서 네 시나리오(버그 수정, 계획만, 민감 파일이 섞인 커밋, 검증 실패 시 커밋 보류)만 실행해 통과했다(`tests/codex-smoke.md`). 훅, 질문 도구, 역할 위임, PR 생성, `workspace-write` 샌드박스는 Codex에서 확인하지 못했다.
+- v3.3.0과 같은 조건에서 나란히 비교하지 않았다. 스모크는 아주 작은 저장소에서 시나리오마다 한 번씩 실행했다.
+- `test_codex_*`는 로컬에서 실행하지 않고 읽어서 정리했다. PR의 CI로 확인한다.
+
 ## v3.3.0 (2026-11-20) — 구현 후 엣지케이스 조사
 
 ### 호환성 변경

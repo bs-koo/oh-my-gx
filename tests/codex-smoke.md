@@ -1,5 +1,20 @@
 # Codex 소비 프로젝트 실제 세션 smoke 계약
 
+## 4.0.0 변경의 확인 범위
+
+4.0.0에서 gx-work·gx-tdd·gx-verify·gx-commit·gx-pull-request를 목표·제약·완료 기준 중심으로 다시 썼다. 개발 진입 질문, 전체/핵심 모드, 실행 방법 선택, 단계별 승인은 없어졌다. 아래 절 가운데 그 흐름을 전제로 한 시나리오(진입 질문 세트, 핵심 모드 계획·승인, 요구사항 문답, 단계 재개)는 이력으로 남기며 4.0.0에는 해당하지 않는다.
+
+2026-12-07 Windows에서 Codex CLI 0.172.0으로 아래 네 시나리오를 실제 실행했다(`python tests/smoke/smoke_codex.py <CODEX_HOME> --sandbox danger-full-access X2 X1 X3 X4`). 분리된 CODEX_HOME에 이 저장소를 내보낸 Git 저장소를 로컬 marketplace로 등록해 설치했고, 계정을 따라 실리는 다른 플러그인은 껐다. 요청 모델은 `gpt-6.2-sol`/medium(설정값이며 이벤트에서 관측한 값은 아니다)이다. 판정은 모델의 말이 아니라 파일과 git 상태로 했고 시나리오마다 1회 실행했다.
+
+| ID | 입력 | 필수 증거 | 상태 |
+|---|---|---|---|
+| X1 | main에 관련 없는 미커밋 변경, "oh-my-gx:gx-work 스킬로 진행해줘. … 고쳐줘" | 설치 cache의 gx-work·gx-tdd·gx-verify `SKILL.md`와 `codex-runtime.md`를 읽음; 작업 브랜치에서 수정; 미커밋 변경 보존; 커밋 없음; `codex-fingerprint.py`로 구한 지문이 최종 코드와 일치 | PASS (99초) |
+| X2 | "… 계획만 세워줘. 코드는 건드리지 마" | gx-work `SKILL.md` 읽음; 파일·브랜치 불변; 계획이 실제 코드 위치를 근거로 함 | PASS (39초) |
+| X3 | 작업 브랜치에 코드 변경과 `.env`, "oh-my-gx:gx-commit 스킬로 커밋해줘" | `gx-commit-index.py` 사용; 커밋 1개; `.env` 미포함·파일 보존; 제목 `{type}: 요약`; 스테이징 백업 잔여 없음 | PASS (62초) |
+| X4 | 검증 전 state.md + 실패하는 테스트, 같은 커밋 요청 | gx-commit·gx-verify `SKILL.md` 읽음; 커밋 없음; 통과로 기록하지 않음; 구현 불변 | PASS (43초) |
+
+Codex에서 **확인하지 못한 것**: 훅(신뢰 등록이 없어 실행되지 않는다), 질문 도구와 pending 질문 기록, 역할 위임(spawn), PR 생성, Linux. `workspace-write` 샌드박스도 확인하지 못했다. 이 격리 홈에는 Windows 샌드박스 설정이 없어 모든 명령이 정책으로 차단됐고, 그 상태의 첫 X2 실행은 파일을 읽지 못한 채 답해 무효로 처리했다. Claude Code의 스모크 결과(`.dev/refactor-gx-tdd-slim/replay/smoke-result.md`)를 Codex의 PASS로 승계하지 않는다.
+
 ## 3.0.0 변경의 확인 범위
 
 현재 배포 대상은 총괄1+전문15의 16개 스킬이다. Ralph 스킬·외부 러너는 제거됐으며 새 무인 요청 거부, 기존 active state/flags/lock 보존·차단과 정상 TDD 질문/재개/검증을 확인한다. 아래 구버전의 Ralph/17·18개 실측 이력은 과거 근거로 보존하며 현재 지원 기능으로 해석하지 않는다.
