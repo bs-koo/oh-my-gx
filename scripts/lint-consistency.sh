@@ -15,7 +15,7 @@
 # 10. force-push deny 패턴 bare 형태 커버 (settings.json)
 # 11. 제거된 Ralph 배포 자산과 레거시 실행 차단 계약
 # 12. gx-work 단일 진입·배포·공통 리소스 계약
-# 13. 모델 프로파일(standard/eco) 계약 (config 키·eco 오버라이드·setup 단계)
+# 13. 모델 프로파일 선택 제거 확인 (config 키·gx-tdd 오버라이드·setup 질문이 남아 있지 않음)
 # 14. 번들 경로 규약(하네스 중립 상대경로) + config.json 부트스트랩
 # 15. context 반영 커밋 규칙 + 단일 진입점 형제 스킬 호출
 # 16. force-push 훅 가드 G4
@@ -249,11 +249,12 @@ grep -q 'oh-my-gx:gx-tdd' "$GXWORK" || fail "gx-work TDD 인계 누락"
 grep -q 'Phase 실행 루프' "$GXWORK" && fail "gx-work에 두 번째 구현 루프 생성됨"
 [ "$FAIL" -eq 0 ] && ok "gx-work 배포·공통 리소스·TDD 인계 확인"
 
-echo "[13/27] 모델 프로파일(standard/eco) 계약 정합"
-grep -q '"modelProfile"' .claude/config.json || fail "config.json modelProfile 키 누락"
-grep -q 'model: "sonnet"' .claude/skills/gx-tdd/SKILL.md || fail "eco 디스패치 오버라이드 문구 누락: gx-tdd/SKILL.md"
-grep -q "모델 프로파일" <(skill_contract_text .claude/skills/gx-setup/SKILL.md) || fail "gx-setup 모델 프로파일 단계 누락"
-[ "$FAIL" -eq 0 ] && ok "config 키·eco 오버라이드·setup 단계 확인"
+echo "[13/27] 모델 프로파일 선택 제거 확인"
+# v4.0.0에서 표준/에코 선택을 없앴다. 설정 키·디스패치 오버라이드·setup 질문이 되살아나면 실패한다.
+grep -q '"modelProfile"' .claude/config.json && fail "config.json에 modelProfile 키가 남아 있음"
+grep -qE 'model: "sonnet"|modelProfile' .claude/skills/gx-tdd/SKILL.md && fail "gx-tdd에 모델 프로파일 규칙이 남아 있음"
+grep -qF 'label: "에코"' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) && fail "gx-setup에 모델 프로파일 질문이 남아 있음"
+[ "$FAIL" -eq 0 ] && ok "config 키·gx-tdd 규칙·setup 질문 없음 확인"
 
 echo "[14/27] 번들 경로 규약(상대경로) + config 부트스트랩"
 # 하네스 중립 규약: 번들 파일은 그 지시가 적힌 파일 기준 상대경로로 읽는다.

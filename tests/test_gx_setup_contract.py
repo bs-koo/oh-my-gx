@@ -27,7 +27,7 @@ class ConfigDefaultsTests(unittest.TestCase):
         self.assertEqual(config["devSharing"], "")
         self.assertEqual(config["devArtifacts"], "commit")
         self.assertEqual(config["workflowDefaults"],
-                         {"stopAt": "", "mode": "", "modelProfile": "", "executionMethod": ""})
+                         {"stopAt": "", "mode": "", "executionMethod": ""})
         self.assertEqual(config["timeouts"]["build"], 600000)
         self.assertEqual(config["documentChecks"], {"customFormatPaths": []})
         self.assertEqual(config, json.loads(read(ROOT / ".claude/config.json")))

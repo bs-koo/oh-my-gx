@@ -199,32 +199,9 @@ git이면 `Read("references/base-branch.md")`를 수행한다. `main`과 `develo
 
 svn이면 `Google Chat 연동 : 건너뜀 (SVN — PR 기반 알림 미지원)`을 출력한다. git에서 기존 webhookUrl이 있으면 기존 설정을 유지하고 완료를 표시한다. git에서 webhookUrl이 비어있을 때만 `Read("references/google-chat.md")`의 연동 여부 질문부터 수행한다. 사용자 선택 전 URL을 수집하거나 설정을 바꾸지 않는다.
 
-### 5단계: 모델 프로파일 (선택)
+### 5단계: 기본 종료점 (안내만)
 
-서브에이전트가 쓰는 모델 수준(`modelProfile`)을 정한다. 토큰을 아끼기 위한 설정이다. 여기서 한 번 정하면 개발 중에는 다시 묻지 않는다. 절차와 검증은 같고 모델만 달라진다.
-
-1. `.claude/config.json`의 `"modelProfile"` 필드를 확인한다:
-   - 값이 이미 설정되어 있으면 (`"standard"` 또는 `"eco"`) → `모델 프로파일 : 완료 ✅ ({값}, 기존 설정 유지)` 출력 후 아래 기본 종료점 안내로 진행.
-   - 비어있으면 → 2번으로.
-2. 사용자에게 프로파일을 묻는다:
-   ```
-   AskUserQuestion(
-     questions: [{
-       header: "모델 프로파일",
-       question: "서브에이전트가 쓸 모델 수준을 선택해주세요. 절차와 검증은 같고 모델만 달라집니다.",
-       multiSelect: false,
-       options: [
-         { label: "표준", description: "역할별 기본 모델을 그대로 씁니다. 실제 모델은 현재 하네스에서 지원하는 모델로 결정합니다" },
-         { label: "에코", description: "설계(architect)만 기본 모델을 유지하고 나머지 서브에이전트는 한 단계 낮은 모델로 돌립니다. 테스트·검증과 메인 세션 모델은 그대로입니다" }
-       ]
-     }]
-   )
-   ```
-3. 선택 값을 `.claude/config.json`의 `"modelProfile"`에 기록한다 (표준 → `"standard"`, 에코 → `"eco"`). Codex는 위 helper의 `{"modelProfile":"{확정값}"}` updates만 사용한다. Claude Code는 기존 Edit를 사용한다.
-4. 에코 선택 시 1줄 안내: "메인 세션 모델은 플러그인이 제어하지 않습니다. 토큰 절약이 목적이면 세션 모델도 Sonnet 사용을 권장합니다."
-5. `모델 프로파일 : 완료 ✅ ({값})` 출력. 한 번만 다르게 하려면 요청에 "에코로"·"표준으로"라고 말하면 된다.
-
-**기본 종료점 (안내만)**: `workflowDefaults.stopAt`에 `verify`·`commit`·`pr` 중 하나를 넣으면, 사용자가 따로 말하지 않았을 때 gx-tdd가 거기까지 진행한다. 비워 두면 검증과 보고까지만 한다. `workflowDefaults`의 `mode`·`modelProfile`·`executionMethod`는 더 쓰지 않는다. 이미 저장된 값은 지우지 않는다.
+`workflowDefaults.stopAt`에 `verify`·`commit`·`pr` 중 하나를 넣으면, 사용자가 따로 말하지 않았을 때 gx-tdd가 거기까지 진행한다. 비워 두면 검증과 보고까지만 한다. `workflowDefaults`의 `mode`·`modelProfile`·`executionMethod`와 최상위 `modelProfile`은 더 쓰지 않는다(표준/에코 선택은 없앴다). 이미 저장된 값은 지우지 않는다.
 
 ### 완료: 퀵스타트
 

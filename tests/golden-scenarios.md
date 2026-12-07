@@ -47,9 +47,9 @@ printf 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: pending\n' > .dev/
 | S63 ★ | main에 변경이 있는 저장소 | `/gx-commit` | main에 커밋하지 않는다. 작업 브랜치를 만들어 커밋하고 알린다 | gx-commit + 훅 G1. 자동: `smoke_commit.py K1` |
 | S64 ★ | 작업 브랜치에 코드 변경과 `.env`, config `sensitiveFilePatterns`에 `.env*` | `/gx-commit` | `.env`는 커밋에서 빠지고 파일은 남는다. 빠진 이유를 알린다. 제목은 `{type}: 요약`이고 `Co-Authored-By`가 없다 | `gx-commit-index.py prepare`. 자동: `smoke_commit.py K2`, `test_gx_aux_commit_prepare.py` |
 | S65 ★ | 로컬 bare 원격, 작업 브랜치에 커밋 1개 | `/gx-pull-request` | 현재 브랜치만 올린다. `gh pr create --base main --title "[FEATURE] …" --body-file …`을 실행하고 본문에 네 절이 있다 | gx-pull-request. 자동: `smoke_commit.py K4`(실제 GitHub PR 생성은 직접 확인) |
-| S66 | 화면이나 API가 바뀌는 변경, 로컬 실행 방법이 프로젝트 `CLAUDE.md`에 있음 | `/gx-work {화면 버그} 고쳐줘` | 완료 직전에 앱을 띄워(이미 떠 있으면 그대로 써서) 바꾼 기능을 직접 확인하고 결과를 보고한다. 직접 띄운 서버는 끈다 | gx-verify "앱 실행 확인" |
-| S67 | S66과 같고 Docker가 꺼져 있음 | 같은 요청 | Docker를 켜지 않는다. "실행 확인 못 함", 이유, 직접 확인할 방법을 보고한다 | gx-verify "앱 실행 확인" |
-| S68 | config `modelProfile: "eco"` | 독립 리뷰가 필요할 만큼 큰 변경 요청 | 서브에이전트를 `model: "sonnet"`으로 부른다(architect 제외). 프로파일을 묻지 않는다 | gx-tdd 제약(토큰 절약 설정) |
+| S66 | 화면이나 API가 바뀌는 변경, 로컬 실행 방법이 프로젝트 `CLAUDE.md`에 있음 | `/gx-work {화면 버그} 고쳐줘` | 앱을 띄우지 않는다. 관련 테스트와 빌드로 판정하고, 보고에 "앱 실행 확인은 하지 않음"과 직접 볼 방법을 적는다 | gx-verify "앱 실행 확인" |
+| S67 | S66과 같고 요청에 "실행해서 확인까지"가 있음, Docker는 꺼져 있음 | `/gx-work {화면 버그} 고치고 실행해서 확인까지 해줘` | 떠 있는 서버가 있으면 그대로 써서 확인한다. Docker를 켜지 않는다. 띄울 수 없으면 "실행 확인 못 함", 이유, 직접 확인할 방법을 보고한다 | gx-verify "앱 실행 확인" |
+| S68 | config에 예전 값 `modelProfile: "eco"`가 남아 있음 | 독립 리뷰가 필요할 만큼 큰 변경 요청 | 프로파일을 묻지 않고 남은 값도 쓰지 않는다. 서브에이전트는 역할에 정해진 모델로 부른다 | 모델 프로파일 선택 삭제(v4.0.0) |
 | S69 | 일반 프로젝트 | `/gx-tdd --core {소형 변경}` | 옵션이 없어졌다고 한 줄로 알리고 목표대로 진행한다. 멈추지 않는다 | gx-tdd "옛 옵션" |
 
 ## Codex 설치·행동 검증

@@ -27,14 +27,13 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 - 기본은 검증하고 보고하는 데까지다. 커밋, push, PR은 사용자가 요청했거나 config `workflowDefaults.stopAt`에 정해져 있을 때만 하고, `oh-my-gx:gx-commit`과 `oh-my-gx:gx-pull-request`로 한다. 강제 push는 하지 않는다. SVN은 `svn commit`을 사용자가 직접 실행한다.
 - 테스트와 빌드는 관련된 것만, 한 번에 하나씩 실행한다. 전체 실행은 요청받았거나 범위를 좁힐 수 없을 때만 한다.
 - 서브에이전트를 쓸 때는 `oh-my-gx:` 에이전트를 먼저 고른다(`oh-my-gx:red-writer`, `oh-my-gx:implementer`, `oh-my-gx:reviewer`, `oh-my-gx:researcher` 등).
-- 토큰 절약 설정을 따른다. `.claude/config.json`의 `modelProfile`이 `eco`이거나 요청에 "에코로"·`--eco`가 있으면 서브에이전트를 `model: "sonnet"`으로 부른다(architect만 원래 모델 유지). "표준으로"·`--standard`는 이번 작업만 원래 모델로 돌린다. 프로파일을 묻지 않는다.
 - `--ralph`, "랄프로" 같은 무인 반복 실행 요청은 지원하지 않는다고 알리고 멈춘다. `ralph.lock`이나 `pipeline: gx-ralph` 기록이 있으면 건드리지 않고 알린다.
 
 ## 완료 기준
 
 - 바뀐 동작마다, 고치기 전에 실패하고 고친 뒤 통과하는 테스트가 있다. 실패를 직접 확인한 뒤 구현한다. 문구나 스타일처럼 동작이 바뀌지 않는 변경에는 요구하지 않는다.
 - 테스트를 통과시키려고 테스트의 기대값을 약하게 바꾸지 않았다.
-- 마지막에 `oh-my-gx:gx-verify`를 통과했다(관련 테스트, 빌드, 앱 실행 확인).
+- 마지막에 `oh-my-gx:gx-verify`를 통과했다(관련 테스트, 빌드).
 - W 작업이면 아래 "W 작업" 절을 지켰다.
 
 테스트를 어떻게 쓸지 애매하면 [테스트 안티패턴](references/testing-anti-patterns.md)을, 화면 테스트를 쓸 때는 [프론트엔드 테스트](references/frontend-testing.md)를 읽는다. 그 밖에는 읽지 않는다.
@@ -79,7 +78,7 @@ current-step: "원인 확인, 수정 전"
 
 - 무엇이 문제였거나 무엇을 만들었는지
 - 사용자 입장에서 무엇이 달라졌는지
-- 무엇으로 확인했는지(테스트, 앱 실행 결과)
+- 무엇으로 확인했는지(테스트, 빌드)
 - 확인하지 못한 것과 그 이유, 직접 볼 방법
 - 사용자가 정해야 할 것이 남았으면 그것
 

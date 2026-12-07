@@ -1,10 +1,10 @@
 # Codex 모델 정책
 
-이 파일은 [공통 실행 규약](codex-runtime.md)에서 읽는다. Claude의 `Task`·frontmatter 모델과 eco 규칙은 유지한다. 아래는 Codex 디스패치에만 적용한다.
+이 파일은 [공통 실행 규약](codex-runtime.md)에서 읽는다. Claude의 `Task`·frontmatter 모델은 그대로 쓴다. 아래는 Codex 디스패치에만 적용한다.
 
 ## 선택과 설정
 
-설치된 [모델 helper](../../../../scripts/codex-model-policy.py)는 같은 설치 루트의 `codex-roles/index.json`을 읽는다. 소비 프로젝트 `.claude/config.json`의 `modelProfile`은 기존 프로파일 우선순위로 확정한다. 기본 high는 최신 허용 Astra/low, mid는 최신 허용 Sol/medium이다. 버전 번호를 고정하지 않고 실행 시점의 모델 목록에서 요청 effort를 지원하는 `gpt-<숫자 버전>-astra|sol` 이름을 숫자로 비교한다. 6.10은 6.9보다 높게 해석한다. 이름만으로 날짜 snapshot·preview·latest 별칭의 출시 순서를 추측하지 않는다.
+설치된 [모델 helper](../../../../scripts/codex-model-policy.py)는 같은 설치 루트의 `codex-roles/index.json`을 읽는다. 표준/에코 프로파일 선택은 없앴다. helper에 `--profile`을 넘기지 않으며(기본값 standard), config에 남아 있는 `modelProfile` 값은 쓰지 않는다. 기본 high는 최신 허용 Astra/low, mid는 최신 허용 Sol/medium이다. 버전 번호를 고정하지 않고 실행 시점의 모델 목록에서 요청 effort를 지원하는 `gpt-<숫자 버전>-astra|sol` 이름을 숫자로 비교한다. 6.10은 6.9보다 높게 해석한다. 이름만으로 날짜 snapshot·preview·latest 별칭의 출시 순서를 추측하지 않는다.
 
 `high`/`mid`는 역할의 모델 티어이며 추론 강도 이름이 아니다. 기본 high 티어의 Astra는 `low`로 실행한다. architect와 TDD fix 4~5 격상에도 같은 기본값을 적용한다. 명시적 프로젝트 effort override와 현재 부모 세션 effort는 유지한다.
 
@@ -25,21 +25,21 @@
 Windows PowerShell에서 `$pluginRoot`는 codex-runtime에서 확인한 설치 루트다. 프로젝트 위치와 입력 파일은 절대경로를 사용한다.
 
 ```powershell
-python "$pluginRoot/scripts/codex-model-policy.py" --cwd '<PROJECT_ROOT>' --capabilities '<capabilities.json>' --pipeline gx-tdd --profile eco --role reviewer --scope phase --execution agent
+python "$pluginRoot/scripts/codex-model-policy.py" --cwd '<PROJECT_ROOT>' --capabilities '<capabilities.json>' --pipeline gx-tdd --role reviewer --scope phase --execution agent
 ```
 
 exit 0과 JSON의 `model`·`reasoning_effort`·`effective_tier`를 확인한 후 디스패치한다. exit 2이면 지원 제한을 보고하고 중단한다. 모델과 effort가 모두 허용돼야 선택된다. 후보가 없으면 helper가 반환한 대체 사유와 `warnings`를 사용자에게 표시한다. 같은 모델의 서로 다른 effort로 대체된 경우 모델 간 비용 절감으로 설명하지 않는다. 사용자 override도 allowlist 검사를 통과해야 한다. 미지원 override는 같은 effort를 지원하는 허용 후보로 대체하며, 형식이 잘못된 설정은 exit 2다. high/mid가 같은 모델·effort로 합쳐진 경고를 숨기지 않는다.
 
 ## 단계와 예외
 
-| 역할·실행 | standard | eco |
-|---|---|---|
-| architect | high | high 유지 |
-| tdd design-critic·test-architect·최종 reviewer | high | mid |
-| PRD·보안·RED·격리 implementer·기타 원래 mid 역할 | mid | mid |
-| tdd reviewer의 태스크 범위 리뷰 (`--scope task`) | mid | mid |
-| tdd implementer 수정 4~5회차 (`--fix-round 4` 또는 `5`) | high | high |
-| setup·complete·핵심 AC·기본 tdd IMPLEMENT 등 session 실행 | 현재 부모 모델 | 현재 부모 모델 |
+| 역할·실행 | 티어 |
+|---|---|
+| architect | high |
+| tdd design-critic·test-architect·최종 reviewer | high |
+| PRD·보안·RED·격리 implementer·기타 원래 mid 역할 | mid |
+| tdd reviewer의 태스크 범위 리뷰 (`--scope task`) | mid |
+| tdd implementer 수정 4~5회차 (`--fix-round 4` 또는 `5`) | high |
+| setup·complete·핵심 AC·기본 tdd IMPLEMENT 등 session 실행 | 현재 부모 모델 |
 
 기본 tdd GREEN·REFACTOR는 메인 세션에서 실행한다. 이를 mid 구현 에이전트가 실행했다고 기록하지 않는다. implementer를 디스패치하는 `--isolated` 경로에만 agent 매핑을 적용한다. 메인 세션 절감을 원하면 사용자가 모델을 선택해야 하며 플러그인이 자동 변경했다고 표시하지 않는다.
 
@@ -47,7 +47,7 @@ TDD implementer fix 4~5는 fresh agent 격상이므로 `--execution session`과 
 
 ## 호출과 근거
 
-**읽기 전용 예외:** gx-lens 등 파일 작성을 금지한 분석은 설치된 순수 `codex-model-policy.py`를 `PYTHONDONTWRITEBYTECODE=1`로 실행할 수 있다. `--pipeline standalone --role <선택한 GX 역할> --profile <확정 프로파일> --capabilities - --cwd <PROJECT_ROOT>`에 현재 capabilities JSON을 표준입력으로 전달한다. PowerShell에서는 공통 규약의 UTF-8 입출력 설정을 먼저 적용한다. helper는 config·설치 index를 읽고 JSON을 반환할 뿐 파일을 쓰거나 모델을 호출하지 않는다. 기존 capabilities 파일 경로 호출은 그대로 지원한다.
+**읽기 전용 예외:** gx-lens 등 파일 작성을 금지한 분석은 설치된 순수 `codex-model-policy.py`를 `PYTHONDONTWRITEBYTECODE=1`로 실행할 수 있다. `--pipeline standalone --role <선택한 GX 역할> --capabilities - --cwd <PROJECT_ROOT>`에 현재 capabilities JSON을 표준입력으로 전달한다. PowerShell에서는 공통 규약의 UTF-8 입출력 설정을 먼저 적용한다. helper는 config·설치 index를 읽고 JSON을 반환할 뿐 파일을 쓰거나 모델을 호출하지 않는다. 기존 capabilities 파일 경로 호출은 그대로 지원한다.
 
 이 경로는 `DEV_DIR`·capabilities 파일·`model-dispatches.jsonl`을 만들지 않는다. 아래 호출 근거와 같은 필드를 **대화 안의 레코드로 반환·재사용**한다. 요청 모델·실제 spawn 인자·agent_id·관측 모델(미확인 시 null)을 구분한다. 파일 기록을 생략해도 모델/effort 검증과 역할 본문 전달은 수행한다. 일반 쓰기 가능한 파이프라인은 아래 파일 기록 규약을 유지한다.
 
