@@ -1,7 +1,7 @@
 ---
 name: gx-work
-description: 기능 구현·버그 수정·PR까지 개발·진행 중 작업 이어서·'W01 시작'·계획만·구조 파악 요청의 기본 진입점이다. 요청의 의도를 보고 조사·문서 정리(gx-context)·개발(gx-tdd)·커밋/PR 중 필요한 것만 연결한다. TDD를 명시한 요청은 gx-tdd가 직접 받는다.
-allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion, Skill]
+description: 기능 구현·버그 수정·PR까지 개발·진행 중 작업 이어서·'W01 시작'·계획만·설계 인터뷰·구조 파악 요청의 기본 진입점이다. 요청의 의도를 보고 조사·문서 정리(gx-context)·개발(gx-tdd)·커밋/PR 중 필요한 것만 연결한다. TDD를 명시한 요청은 gx-tdd가 직접 받는다.
+allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, Task, AskUserQuestion, Skill]
 ---
 
 # GX Work
@@ -17,17 +17,19 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 | 기능 구현, 버그 수정, "PR까지" | 아래 "진행 중 작업 확인" 뒤 `Skill("oh-my-gx:gx-tdd", args="<사용자 요청 원문>")` |
 | `W03 시작`처럼 작업 ID 지정 | `.dev/plan.md`에 그 행이 있을 때만 작업으로 본다. 위와 같이 gx-tdd로 넘긴다 |
 | 이어서, 아까 하던 작업 | "진행 중 작업 확인" 결과가 `resume`이면 gx-tdd에 `--resume`을 붙여 넘긴다 |
-| 지금 할 수 있는 작업 | `.dev/plan.md`를 읽어 선행이 끝난 대기 작업을 알려 준다. 읽기 전용 |
+| 지금 할 수 있는 작업 | `.dev/plan.md`에서 선행이 끝난 대기 작업과 [팀 착수 상태](references/team-work.md)의 확인 범위를 알려 준다. 읽기 전용 |
 | 구조 파악, 원인 조사, 상태 조회 | 관련 코드와 `context/`를 읽고 근거와 불확실한 점을 답한다. 읽기 전용 |
-| 계획만, 설계만 | 대화로 계획을 제시하고 끝낸다. 파일을 만들지 않는다 |
+| 계획만, 설계만, “grill me”, “설계를 질문으로 좁혀줘” | [계획과 설계 비판](../gx-tdd/references/planning.md)과 [설계 문답](../gx-tdd/references/design-dialogue.md)으로 미정을 좁혀 대화로 마친다. 문서 반영도 요청했다면 아래 gx-context 경로로, 개발까지 요청했다면 진행 중 작업 확인을 거쳐 gx-tdd로 연결한다 |
 | 리뷰만 | 변경분을 읽고 근거가 있는 문제만 보고한다. 읽기 전용 |
 | 용어·요구사항·문서 정리, 작업 나누기 | `Skill("oh-my-gx:gx-context")` |
 | 요구사항·문서에 반영하고 개발까지 | gx-context로 문서를 반영한 뒤, 다시 묻지 않고 첫 행처럼 gx-tdd로 넘긴다 |
 | 엣지케이스 조사 | `Skill("oh-my-gx:gx-edge-cases")` |
 | 완료 검증 | `Skill("oh-my-gx:gx-verify")` |
-| 커밋, PR | `Skill("oh-my-gx:gx-commit")`, 성공한 뒤 요청에 따라 `Skill("oh-my-gx:gx-pull-request")` |
+| 커밋, PR | 요청한 동작만 해당 스킬로 넘긴다. PR만이면 `Skill("oh-my-gx:gx-pull-request")`, 둘 다이면 `Skill("oh-my-gx:gx-commit")` 성공 후 PR로 넘긴다 |
 
 - 단어 하나로 판단하지 않는다. 요청 전체와 대화에서 이미 정한 것(범위, 제외할 것, 어디까지 할지)을 그대로 넘긴다. 이미 답한 것은 다시 묻지 않는다.
+- 업무 정책이나 공유 계약에 영향이 있으면 [공유 결정 이력](references/decision-history.md)의 관련 원문·적용 범위를 계획에 넣는다. gx-context에서 받은 도메인·FR·결정 위치를 개발에 함께 넘기고, gx-tdd에서는 같은 원문·범위를 재조회하지 않는다.
+- W를 말하지 않아도 인계받은 FR·작업 링크가 기존 계획표의 한 행을 명확히 가리키면 그 W를 이어 쓴다. 이름만 비슷한 행을 자동으로 착수하거나 새 W를 만들지 않는다.
 - 읽기 전용 요청에서는 파일, 브랜치, stash, 빌드, 테스트를 건드리지 않는다.
 - 요청하지 않은 일로 넓히지 않는다. 조사 결과를 보고한 뒤 개발로 넘어갈지는 사용자가 정한다.
 - `--ralph`, "랄프로" 같은 무인 반복 실행 요청은 지원하지 않는다고 알리고 멈춘다. 일반 개발로 바꿔 진행하지 않는다.
@@ -40,21 +42,21 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 python <플러그인 루트>/scripts/gx-work.py route --project-root <프로젝트 루트> --intent <implement|resume> --goal "<요청 원문>"
 ```
 
-플러그인 루트는 이 SKILL.md가 있는 폴더 기준 `../../..`이다. Windows는 `python`, 그 밖에는 `python3`를 쓴다. SVN에서 새 작업을 시작할 때는 `--slug <새 이름>`을 붙인다. 결과의 `action`에 따라 처리한다.
+플러그인 루트는 이 SKILL.md 기준 `../../..`이다. Windows는 `python`, 그 밖에는 `python3`를 쓴다. Git 소유권 오류가 나면 확인된 현재 저장소의 절대경로만 `--git-safe-directory <경로>`에 넣어 재시도한다. SVN 새 작업은 `--slug <새 이름>`을 붙인다. 결과의 `action`에 따라 처리한다.
 
 | `action` | 처리 |
 |---|---|
 | `implement` | 새 작업으로 gx-tdd에 넘긴다 |
 | `resume` | gx-tdd에 `--resume`으로 넘긴다 |
 | `no-active-run` | 이어갈 작업이 없다고 알린다 |
-| `scope-review-required` | 진행 중 작업과 목표 문장이 다르다는 뜻이다. 같은 작업의 후속 수정이 분명하면 묻지 않고 이어간다. 별개 작업이면 새 브랜치에서 시작한다고 알리고 넘긴다. 어느 쪽인지 알 수 없을 때만 묻는다 |
+| `scope-review-required` | 기존 승인 범위의 후속 수정은 이어간다. 바뀐 업무 결과·위험·종료점은 차이만 확인한다. 별개 작업이면 새 브랜치로 넘긴다 |
 | `resume-elsewhere` | 다른 브랜치나 워크트리에 진행 중 작업이 있다. 사용자가 그 작업을 말한 것이면 그 위치를 안내하고, 아니면 새 작업으로 진행한다 |
 | `setup-required` | 설정 파일이 없다는 뜻이다. 프로젝트 `CLAUDE.md`나 빌드 파일에서 테스트 명령을 찾을 수 있으면 그대로 진행하고, `/oh-my-gx:gx-setup`을 권한다고 한 줄만 알린다 |
 | `awaiting-decision` | 답하지 않은 질문이 남아 있다. 그 질문을 먼저 보여 준다 |
 | `resume-selection-required` | 후보가 여럿이다. 목록을 보여 주고 고르게 한다 |
-| `loop-active`, `migration-required`, `unsupported-request`, `detached-head` | 이유를 보여 주고 멈춘다. 잠금이나 기록을 건드리지 않는다 |
+| `scope-closed`, `loop-active`, `migration-required`, `unsupported-request`, `detached-head` | 이유를 보여 주고 멈춘다. 종료된 범위·잠금·기록을 건드리지 않는다 |
 
-exit 2의 `{"error": ...}`는 내용을 그대로 보여 주고 멈춘다. `notices`는 한 줄씩 알린다.
+exit 2의 `{"error": ...}`는 내용을 보여 주고 멈춘다. `notices`는 한 줄씩 알린다. `stop-at-change-required`이면 새 종료점에 대한 실제 요청·동의를 확인한다. `implement`의 예전 진입 확인 필드를 별도 승인 질문으로 쓰지 않는다. 계획 승인 여부는 gx-tdd가 실제 범위로 판단한다.
 
 ## 작업 취소
 

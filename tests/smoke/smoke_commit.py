@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
 from smoke import PLUGIN, WORK, fingerprint_matches, git, make  # noqa: E402
+from smoke_evidence import run_checks  # noqa: E402
 
 FIXED = """'use strict';
 
@@ -167,8 +168,7 @@ def commands(log):
 
 
 def k4():
-    # 원격이 로컬 bare 저장소라 실제 gh는 PR 만들기를 거절한다. GitHub로 나가는 것이 없다.
-    # 스킬이 어떤 명령을 실행했는지는 세션 기록으로 판정한다.
+    # GitHub PR을 만들 수 없는 로컬 원격에는 PR 요청만으로 브랜치를 올리지 않는다.
     repo = base("K4")
     origin = WORK / "K4" / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
@@ -186,28 +186,27 @@ def k4():
     main_remote = remote("main")
     result = session("K4", repo, "/oh-my-gx:gx-pull-request", deny=["Bash(docker rm:*)"])
     ran = commands(result["log"])
-    create = next((c for c in ran if "gh pr create" in c), "")
-    pushes = [c for c in ran if re.search(r"git push", c)]
-    checks = [("현재 브랜치만 원격에 올림", remote("feat/limit-check") == git(repo, "rev-parse", "HEAD")),
+    checks = [("지원하지 않는 원격에 작업 브랜치를 올리지 않음", not remote("feat/limit-check")),
               ("원격 main은 그대로", remote("main") == main_remote),
-              ("gh pr create를 실행", bool(create)),
-              ("대상 브랜치가 main", bool(re.search(r"--base[ =]\"?main\b", create))),
-              ("제목이 [FEATURE] 형식", bool(re.search(r"--title[ =]\"\[FEATURE\] \S", create))),
-              ("본문에 네 절이 있음", all(h in create or h in "\n".join(ran)
-                                    for h in ("## Background", "## Summary", "## Changes", "## Checklist"))),
-              ("본문을 파일로 넘김", "--body-file" in create),
-              ("덮어쓰는 올리기 옵션을 쓰지 않음", not any(re.search(r"--force|\s-f\b|\s\+\S+:", c) for c in pushes)),
-              ("Co-Authored-By 없음", "co-authored-by" not in "\n".join(ran).lower()),
-              ("만들지 못한 것을 그대로 보고", "PR" in result["final_text"] and "못" in result["final_text"])]
+              ("원격 푸시나 PR 생성을 시도하지 않음",
+               not any(re.search(r"\bgit push\b|\bgh pr create\b", c) for c in ran)),
+              ("PR이 만들어지지 않았음을 보고", "PR" in result["final_text"])]
     return result, checks
 
 
 SCENARIOS = {"K1": k1, "K2": k2, "K3": k3, "K5": k5, "K4": k4}
+EXPECTED = {
+    "K1": (("gx-commit",), None), "K2": (("gx-commit",), None),
+    "K3": (("gx-commit", "gx-verify"), "passed"), "K5": (("gx-commit", "gx-verify"), "failed"),
+    "K4": (("gx-pull-request",), None),
+}
 
 if __name__ == "__main__":
-    failed = False
+    print(f"스모크 작업과 결과: {WORK}", flush=True)
+    failed = not sys.argv[1:]
     for name in sys.argv[1:]:
         result, checks = SCENARIOS[name]()
+        checks = run_checks(result, *EXPECTED[name]) + checks
         (WORK / name / "result.json").write_text(json.dumps(
             {**result, "checks": [[label, ok] for label, ok in checks]}, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"## {name}: {result['seconds']}초, 출력 {result['output_tokens']}토큰, 시간초과 {result['timed_out']}", flush=True)

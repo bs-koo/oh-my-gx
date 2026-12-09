@@ -37,9 +37,10 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 아래에 해당하면 원격에 올리기 전에 멈추고 이유를 알린다.
 
 - `gh`가 없거나 로그인돼 있지 않다(`gh auth status`). 사용자가 직접 `gh auth login`을 하도록 안내한다.
-- `origin` 원격이 없다. detached HEAD다. 현재 브랜치가 대상 브랜치와 같다. 대상 브랜치보다 앞선 커밋이 없다.
-- **검증 전인 gx-tdd 작업**: `.dev/{브랜치명의 /를 -로 바꾼 값}/state.md`가 `pipeline: gx-tdd`, `status: in_progress`인데 `verify-status`가 `passed`가 아니거나 `verify-fingerprint`의 트리 부분이 지금 코드와 다르면, 먼저 `Skill("oh-my-gx:gx-verify")`를 통과시킨다. 통과하지 못하면 PR을 만들지 않는다. 사용자가 검증 없이 올리라고 분명히 말했을 때만(Claude Code) 진행하고 Checklist에 `- [ ] 검증 미통과`를 넣는다.
-- `ralph.lock`이 있거나 state가 `pipeline: gx-ralph`이고 진행 중이다.
+- `origin`이 없거나 GitHub/GitHub Enterprise 저장소를 가리키지 않는다. detached HEAD다. 현재 브랜치가 대상 브랜치와 같다. 대상 브랜치보다 앞선 커밋이 없다.
+- **검증 전인 gx-tdd 작업**: 커밋이 확정된 뒤 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target head`가 `required`이면 `Skill("oh-my-gx:gx-verify", args="--target head")`를 통과시킨다. 미커밋 수정에서 얻은 결과는 커밋의 증거가 될 수 없다. 사용자가 검증 없이 올리라고 분명히 말했을 때만(Claude Code) 진행하고 Checklist에 `- [ ] 검증 미통과`를 넣는다.
+- `ralph.lock` 또는 진행 중인 `pipeline: gx-ralph`·`flags: --ralph`, 예전 범위 종료 기록(`scope-status: closed`, `current-step: 범위 종료 확인`)이 있다.
+- `check --target head`가 `commit-mismatch`이면 준비한 범위 밖의 내용이 이미 커밋 이력에 있다. 해당 커밋과 스냅샷을 사용자에게 알리고 push·PR을 중단한다.
 
 `status: cancelled`인 작업은 막지 않는다. Checklist에 `- [ ] 검증 미통과(취소된 작업)`을 넣는다.
 
@@ -84,15 +85,15 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 - Checklist는 변경에 맞게 고친다. 테스트가 없는 변경이면 테스트 항목을 빼고, DB 변경이나 설정 변경이 있으면 그 항목을 넣는다.
 - gx-tdd 작업이면 state.md의 메모에서 확인한 것, 확인하지 못한 것, 기존 실패 테스트를 가져와 Checklist 위에 `## Audit Summary`로 적는다. 확인하지 못한 것을 빼지 않는다.
+- 업무 규칙이 바뀌면 Summary와 Audit Summary에 변경된 규칙·적용 범위, decisions/context의 근거 위치, 인수 확인 결과와 미확인 항목을 적는다. 규칙 변경이 없으면 이 항목을 생략한다.
 - `Co-Authored-By` 같은 꼬리표는 붙이지 않는다.
 
 ## 올리고 만들기
 
-1. 이미 열린 PR이 있는지 본다(`gh pr view --json url,state`). 있으면 새로 만들지 않고, 새 커밋만 올린 뒤 주소를 알린다. 내용이 크게 달라졌으면 `gh pr edit`으로 제목과 본문을 고친다.
-2. `git push -u origin <현재 브랜치>`로 현재 브랜치만 올린다(제한 시간은 config `timeouts.network`, 기본 120000ms). 원격 이력을 덮어쓰는 옵션은 쓰지 않는다. 실패하면 오류를 보여 주고 끝낸다.
-3. 본문을 임시 파일(`mktemp`)에 쓰고 `gh pr create --base <대상> --title "<제목>" --body-file <파일>`로 만든다. `origin` 주소가 `github.com`이 아니면 앞에 `GH_HOST=<호스트>`를 붙인다.
-4. 만들기에 실패하면 올린 브랜치는 그대로 두고, 직접 만들 수 있게 오류와 브랜치 이름을 알린다.
-5. PR 주소를 알린다.
+1. 열린 PR을 `gh pr view --json url,state,baseRefName`으로 확인한다. 베이스가 결정한 대상과 같을 때만 재사용한다. 다르면 기존 PR의 주소·베이스를 알리고 푸시나 편집 전에 멈춘다. PR이 없다는 결과와 조회 실패를 구별한다.
+2. `check --target head`로 검증 근거와 HEAD·브랜치를 다시 확인한다. 기록이 없거나 취소한 작업은 검증하지 않았음을 명시한다. 확정한 SHA로 `git push origin <전체 SHA>:refs/heads/<현재 브랜치>`만 실행한다(제한 시간은 config `timeouts.network`, 기본 120000ms). 강제 푸시는 하지 않는다. 실패하면 오류를 보여 주고 끝낸다.
+3. 열린 PR이 없으면 본문을 임시 파일에 쓰고 `gh pr create --base <대상> --head <현재 브랜치> --title "<제목>" --body-file <파일>`을 실행한다. 기존 PR이면 대상을 다시 만들지 않고, 내용이 크게 달라졌을 때만 확인한 URL로 `gh pr edit`을 실행한다. GitHub Enterprise에서는 같은 `GH_HOST`를 인증·조회·생성·편집에 사용한다. 실패하면 올린 브랜치와 오류를 알린다.
+4. 실제 PR 주소를 알린다. 같은 작업에 기존 상태 기록이 있으면 그 폴더의 `delivery.md`에 PR URL, 푸시한 SHA, 베이스를 남긴다. 도메인 원장의 PR 주소는 명시적 후속 gx-context sync에서 반영하며 전달 기록만 자동 커밋하거나 푸시하지 않는다.
 
 ## 알림
 

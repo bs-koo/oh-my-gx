@@ -1,8 +1,8 @@
-> gx-verify가 통과를 기록하기 전에 읽는다. 설치 경로 기준점은 ../SKILL.md이며 helper는 확인한 GX_PLUGIN_ROOT를 유지한다.
+> 정상 검증의 상태 기록에는 [검증 대상 고정](targets.md)의 `start`·`finish`가 확인한 작업 트리, 인덱스 또는 HEAD의 지문을 쓴다. 아래 독립 helper는 기존 출력 형식과 작업 트리의 지문 진단을 위한 설명이다.
 
 # verify 코드 지문
 
-git 저장소에서만 계산한다. SVN은 "해당 없음"으로 보고한다.
+아래는 Git 지문 규약이다. SVN 작업 사본은 [SVN 검증 대상 지문](targets.md)을 사용한다.
 
 **Claude Code와 Codex 모두** 설치된 GX 플러그인 루트의 `scripts/codex-fingerprint.py`로 구한다. 파일이 실제로 있는지 확인하고, 소비 프로젝트 절대경로는 `git rev-parse --show-toplevel`로 확인한다. Windows는 확인된 Python 3.10+ 실행 파일로 `python "<GX_PLUGIN_ROOT>/scripts/codex-fingerprint.py" --cwd "<PROJECT_ROOT>"`, 그 밖에는 `python3 "$GX_PLUGIN_ROOT/scripts/codex-fingerprint.py" --cwd "$PROJECT_ROOT"`를 실행한다. **종료 코드 0, 비어 있지 않은 stdout의 정확한 한 줄, `^[0-9a-f]+:[0-9a-f]{12}$` 형식**을 모두 확인한 뒤에만 신선한 지문으로 사용한다. 예를 들어 `8c235d4:notree`는 형식 오류다. helper 부재·실패·빈/잘못된 출력이면 테스트·빌드가 통과했어도 verify 게이트는 실패다. `verify-status: passed`를 기록하거나 이전 passed를 유지하지 말고, state.md를 `pending`으로 두고 잘못된/기존 `verify-fingerprint`를 제거한 뒤 차단 사유를 보고한다.
 

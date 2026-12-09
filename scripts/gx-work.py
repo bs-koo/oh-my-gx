@@ -194,7 +194,7 @@ def scalar(raw):
 STATE_KEY = re.compile(r"([a-z][a-z0-9-]*):[ \t]*(.*)$")
 
 
-def _state_block(lines, fenced):
+def _state_block(lines, fenced, declarations=None):
     """최상위 `키: 값` 줄을 읽는다. 구분선 안(fenced)이면 닫는 줄까지, 아니면 키가 아닌 첫 줄까지."""
     fields, lists, current = {}, {}, None
     for line in lines:
@@ -218,6 +218,8 @@ def _state_block(lines, fenced):
             break
         key, raw = match.groups()
         current = None
+        if declarations is not None:
+            declarations.setdefault(key, []).append(scalar(raw))
         if key in fields or key in lists:
             continue
         if raw.strip():
@@ -229,7 +231,7 @@ def _state_block(lines, fenced):
     return fields
 
 
-def state_fields(path):
+def state_fields(path, declarations=None):
     """state.md 첫 상태 블록의 최상위 키만 읽는다.
 
     앞쪽 빈 줄·`#` 제목을 건너뛰고, 여는 구분선(`---` 또는 ```yaml 펜스)이 있으면 닫는 줄까지 읽는다.
@@ -242,15 +244,30 @@ def state_fields(path):
     while index < len(lines) and (not lines[index].strip() or lines[index].lstrip().startswith("#")):
         index += 1
     fenced = index < len(lines) and (lines[index].strip() == "---" or lines[index].strip().startswith("```"))
-    fields = _state_block(lines[index + 1:] if fenced else lines[index:], fenced)
+    fields = _state_block(lines[index + 1:] if fenced else lines[index:], fenced, declarations)
     if "pipeline" not in fields and "status" not in fields:
         fallback = {}
+        if declarations is not None:
+            declarations.clear()
         for line in lines:
             match = STATE_KEY.match(line)
-            if match and match.group(1) not in fallback and match.group(2).strip():
-                fallback[match.group(1)] = scalar(match.group(2))
+            if match and match.group(2).strip():
+                key, raw = match.groups()
+                value = scalar(raw)
+                if declarations is not None:
+                    declarations.setdefault(key, []).append(value)
+                fallback.setdefault(key, value)
         fields = {**fallback, **fields}
     return fields
+
+
+def owns_state(branch, recorded, list_branches):
+    """슬래시를 대시로 만든 기존 폴더에서 다른 브랜치의 결정을 재사용하지 않는다."""
+    if recorded:
+        return recorded == branch
+    slug = branch.replace("/", "-")
+    return "-" not in slug or not any(name != branch and name.replace("/", "-") == slug
+                                      for name in list_branches())
 
 
 def load_settings(root):
@@ -485,7 +502,22 @@ def active_state(layout, slug=None):
         return {"work-directory": str(directory)}, None
     if not path.resolve().is_relative_to(root):
         raise InputError("실행 상태가 프로젝트 밖을 가리킵니다")
-    return state_fields(path), str(path)
+    declarations = {}
+    fields = state_fields(path, declarations)
+    if layout["vcs"] == "git":
+        def branches():
+            result = git(root, layout["safe"], "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
+            if result.returncode:
+                raise git_failure(result, "상태 파일의 브랜치 확인")
+            return result.stdout.splitlines()
+        if len(declarations.get("branch", [])) > 1 or not owns_state(branch, fields.get("branch"), branches):
+            raise InputError("같은 .dev 경로에 다른 브랜치의 기록이 있습니다. 원래 브랜치를 확인해 기록을 이관하세요")
+    return fields, str(path)
+
+
+def scope_closed(fields):
+    """이전 gx-tdd는 범위가 철회돼도 작업 상태를 진행 중으로 보관했다."""
+    return fields.get("scope-status") == "closed" or fields.get("current-step") == "범위 종료 확인"
 
 
 def elsewhere_candidates(layout, current):
@@ -521,7 +553,7 @@ def elsewhere_candidates(layout, current):
                 fields = state_fields(path)
             except (OSError, ValueError):
                 continue
-            if fields.get("pipeline") != "gx-tdd" or fields.get("status") != "in_progress":
+            if fields.get("pipeline") != "gx-tdd" or fields.get("status") != "in_progress" or scope_closed(fields):
                 continue
             own = branch is not None and branch.replace("/", "-") == path.parent.name
             name = fields.get("branch") or (branch if own else None)
@@ -602,7 +634,7 @@ def route(project_root, intent, stop_at=None, goal="", git_safe_directory=None, 
     if pending is not None and pending.exists():
         if not pending.resolve().is_relative_to(root):
             raise InputError("질문 기록이 프로젝트 밖을 가리킵니다")
-        if state_file is None or (active and pipeline == "gx-tdd"):
+        if state_file is None or (active and pipeline == "gx-tdd" and not scope_closed(state)):
             try:
                 question = question_file(pending, "질문 기록(pending-question.json)")
             except InputError as error:
@@ -616,6 +648,12 @@ def route(project_root, intent, stop_at=None, goal="", git_safe_directory=None, 
                          "pending-run-id": question.get("run_id") or (state.get("run-id") if state_file else None),
                          "pending-phase": question.get("phase"),
                          "pending-question-set-id": question.get("question_set_id")})
+            saved = question.get("partial_answers")
+            if isinstance(saved, dict) and isinstance(question.get("questions"), list):
+                base["pending-answered-ids"] = list(saved)
+                base["pending-remaining-ids"] = [item["id"] for item in question["questions"]
+                                                 if isinstance(item, dict) and isinstance(item.get("id"), str)
+                                                 and item["id"] not in saved]
         else:
             base["stale-pending-file"] = str(pending)
     # state 없는 작업에 같은 목표·run의 진입 질문 답변 영수증이 있으면 다시 묻지 않도록 알린다.
@@ -681,6 +719,12 @@ def route(project_root, intent, stop_at=None, goal="", git_safe_directory=None, 
                 "state-file": state_file, "run-id": state.get("run-id"), "goal": state.get("goal", goal),
                 "stop-at": state.get("stop-at", stop_at or default), "phase": question.get("phase"),
                 "requires-user-decision": True, "existing-pipeline": pipeline}
+    if mutating and active and scope_closed(state):
+        return {**base, "action": "scope-closed", "skill": None, "read-only": True,
+                "state-file": state_file, "run-id": state.get("run-id"), "goal": saved_goal,
+                "stop-at": state.get("stop-at", stop_at or default), "phase": state.get("phase"),
+                "requires-user-decision": True, "existing-pipeline": pipeline,
+                "reason": "사용자가 종료한 작업 범위입니다. 새 목표가 확정되면 별도 작업으로 시작하세요."}
     if mutating and active and "stop-at" in state and state["stop-at"] not in ENDPOINTS:
         raise field_error("stop-at", state["stop-at"], "|".join(ENDPOINTS), f"state.md {state_file}")
     if mutating and (state.get("resume-candidates") or state.get("work-candidates")):

@@ -89,6 +89,20 @@ class WorkEntryTests(unittest.TestCase):
             self.assertIsNone(value["skill"])
         self.assertEqual(self.snapshot(), before)
 
+    def test_withdrawn_scope_is_never_automatically_resumed(self):
+        for marker in ("scope-status: closed", "current-step: 범위 종료 확인"):
+            with self.subTest(marker=marker):
+                self.active(marker + "\n")
+                self.state.with_name("pending-question.json").write_text("{}", encoding="utf-8")
+                before = self.snapshot()
+                for intent in ("implement", "resume"):
+                    result = work.route(self.root, intent, goal="이어서 진행")
+                    self.assertEqual(result["action"], "scope-closed")
+                    self.assertTrue(result["read-only"])
+                    self.assertIsNone(result["skill"])
+                self.assertEqual(work.route(self.root, "status")["action"], "status")
+                self.assertEqual(self.snapshot(), before)
+
     def test_resume_does_not_silently_expand_authorized_endpoint(self):
         # F08: 오류 대신 저장 종료점을 유지하고 변경 요청을 결정 대상으로 돌려준다(종료점 변경 절차 → reissue).
         self.active()

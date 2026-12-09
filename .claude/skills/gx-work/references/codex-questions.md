@@ -33,6 +33,8 @@ python "$pluginRoot/scripts/codex-question.py" status --cwd '<PROJECT_ROOT>' --d
 4. 실제 사용자 메시지 또는 질문 도구의 실제 응답이 도착하면 pending id와 질문 세트를 대조한다. 오케스트레이터가 register의 `question_set_id`를 아래 정규화 답변에 붙인다. token을 사용자에게 입력시키지 않는다. 다른 token/id, 빈 답변, 부분 답변은 pending을 해제하지 않는다. 늦은 응답이 현재 질문에 대한 답인지 대화 문맥으로 확인하고 불명확한 응답은 필요한 부분만 다시 확인한다. 선택 라벨 이외의 자유 입력도 실제 사용자 답변이면 보존한다.
 5. `answer`가 exit 0일 때만 결정 기록 성공과 pending 해제를 인정하고 원래 phase에서 재개한다. 기록 실패는 대기 상태를 유지한다. 같은 답변의 재전달은 중복 기록하지 않는다.
 
+[설계 문답](../../gx-tdd/references/design-dialogue.md)에서 일부만 답해도 해당 ID의 실제 답을 즉시 `answer`로 저장한다. 남은 항목이 있으면 exit 2와 `status: pending`을 반환하고 현재 대기 파일에 답이 보존된다. 새 대화에서는 같은 디렉터리의 `status`에 있는 `partial_answers`를 읽고 `visible_question`에 남은 항목만 묻는다. 같은 답을 다시 보내도 한 번만 기록한다. 이전 답을 바꾸기로 하면 그 결정을 확인해 기존 세트를 폐기하거나 완료 후 별도 질문에서 변경 근거를 남긴다. 여러 선택이 남았는데 “승인”만 왔다면 대상 항목을 확인한다. 정책과 최종 계획 승인은 서로 다른 질문 세트로 등록한다.
+
 ```json
 {"question_set_id":"<register가 반환한 UUID>","answers":{"design_approval":{"answers":["승인 (Recommended)"]}}}
 ```
@@ -47,7 +49,7 @@ python "$pluginRoot/scripts/codex-question.py" answer --cwd '<PROJECT_ROOT>' --d
 python "$pluginRoot/scripts/codex-question.py" discard --cwd '<PROJECT_ROOT>' --dev-dir '.dev/<slug>' --reason '<실제 사용자 결정 근거>'
 ```
 
-helper 입력은 오케스트레이터가 전달한 실제 사용자 답변에 의존한다. helper가 앱 사용자 이벤트의 진위를 증명하거나 하네스 모든 도구를 강제로 차단하는 것은 아니다. optional 질문에는 helper를 의무 등록하지 않으며 도구의 무응답 처리 규칙을 따른다. 헤드리스 실행에서 필수 질문이 필요하면 BLOCKED와 질문·phase를 기록해 종료한다. 무응답을 승인으로 간주하지 않는다.
+helper 입력은 오케스트레이터가 전달한 실제 사용자 답변에 의존한다. helper가 앱 사용자 이벤트의 진위를 증명하거나 하네스 모든 도구를 강제로 차단하는 것은 아니다. optional 질문에는 helper를 의무 등록하지 않으며 도구의 무응답 처리 규칙을 따른다. 헤드리스 실행에서 필수 질문이 필요하면 BLOCKED와 질문·phase를 결과에 표시해 종료한다. 작업 기록은 쓰기가 허용된 경우에만 저장한다. 무응답을 승인으로 간주하지 않는다.
 
 비정상 종료로 `.question-lock`이 남으면 프로세스와 pending·결정 기록을 확인한 뒤 명시적으로 복구한다. 잠금이 있는 동안 helper는 exit 2를 반환하며 자동으로 잠금을 없애 승인·기록을 추측하지 않는다. pending·완료 영수증·폐기 보관 파일·잠금·모델 호출 JSONL은 현재 세션 런타임 파일이므로 Git에 공유하지 않는다.
 
@@ -57,4 +59,4 @@ pending 질문은 `answer`가 `decisions.md`에 같은 id로 기록한다. Claud
 
 완료 후 hook 중복 제거는 같은 `question_set_id`가 payload에 명시되고 실제 marker까지 일치할 때만 적용한다. token 없는 raw 동기 이벤트는 새로운 독립 질문일 수 있어 정상 기록한다. helper의 동일 token 재시도는 중복 없이 처리되지만 token 없는 지연 hook의 이벤트 동일성을 자동 증명하지 않는다.
 
-후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답이면 원래 질문을 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에만 state.md의 목표와 남은 일을 이어간다. main status를 `completed`로 바꾸거나 미완료 phase를 완료로 표시해서 대기를 숨기지 않는다.
+후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답인 질문만 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에 state.md의 목표와 남은 일을 이어간다. 보호 브랜치에서 받은 결정을 새 작업 브랜치와 팀에 전달할 때는 [승인 후 이어가기](../../gx-tdd/references/planning.md#승인-후-이어가기)를 따른다.

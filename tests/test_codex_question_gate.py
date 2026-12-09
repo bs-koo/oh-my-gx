@@ -57,12 +57,12 @@ class QuestionGateTests(unittest.TestCase):
             self.run_gate("register", {"phase": "implement", "questions": [question()]})
         self.assertEqual((self.directory / gate.PENDING).read_bytes(), before)
 
-    def test_ack_default_blank_partial_and_other_ids_do_not_release_pending(self):
+    def test_ack_default_blank_and_other_ids_do_not_release_pending(self):
         self.registration["questions"].append(question("model_policy"))
         self.register()
         before = (self.directory / gate.PENDING).read_bytes()
         invalid = [{"request_id": "registered"}, {"answers": {}},
-                   {"selected": "기본 구현"}, {"default": "기본 구현"}, self.response,
+                   {"selected": "기본 구현"}, {"default": "기본 구현"},
                    {"answers": {"another_id": {"answers": ["기본 구현"]}}}]
         for answer in ([], [" "], [None], [True], ["기본 구현", ""]):
             invalid.append({"answers": {"implementation_path": {"answers": answer},
@@ -97,6 +97,75 @@ class QuestionGateTests(unittest.TestCase):
                 self.run_gate("answer", self.response)
         self.assertEqual(self.run_gate("status")[1], 2)
         self.assertFalse((self.directory / gate.RECEIPT).exists())
+
+    def test_restarted_process_resumes_only_unanswered_items_and_retries_last_delivery(self):
+        first, second = question("limit"), question("approval")
+        first["question"], second["question"] = "충전 한도는?", "초과 승인은?"
+        self.registration["questions"] = [first, second]
+        token = self.register()["question_set_id"]
+        def invoke(command, identifier=None, selection=None):
+            args = [sys.executable, gate.__file__, command, "--cwd", self.root, "--dev-dir", ".dev/test"]
+            if identifier is not None:
+                path = self.root / "answer.json"
+                path.write_text(json.dumps({"question_set_id": token, "answers": {
+                    identifier: {"answers": [selection]}}}), encoding="utf-8")
+                args.extend(["--input", path])
+            proc = subprocess.run(args, capture_output=True)
+            return proc.returncode, json.loads(proc.stdout.decode("utf-8"))
+        self.assertEqual(invoke("answer", "limit", "20만원")[0], 2)
+        code, resumed = invoke("status")
+        self.assertEqual(code, 2)
+        self.assertEqual(resumed["partial_answers"]["limit"]["answers"], ["20만원"])
+        self.assertNotIn("충전 한도", resumed["visible_question"])
+        self.assertEqual(resumed["sync_payload"]["questions"], [second])
+        self.assertEqual([q["title"] for q in resumed["async_payload"]["questions"]], ["초과 승인은?"])
+        self.assertEqual(invoke("answer", "limit", "10만원")[1]["status"], "blocked")
+        self.assertEqual(invoke("answer", "approval", "대기")[0], 0)
+        self.assertTrue(invoke("answer", "approval", "대기")[1]["repeated"])
+        self.assertIn("**A.** 20만원", (self.directory / "decisions.md").read_text(encoding="utf-8"))
+
+    def test_selected_run_decisions_follow_git_branch_and_keep_private_rounds_local(self):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        git("init", "-b", "main")
+        def record(run_id, answer):
+            source = ".dev/main"
+            request = {**self.registration, "run_id": run_id}
+            token = gate.run("register", self.root, source, request)[0]["question_set_id"]
+            displayed = dict(question())
+            del displayed["id"]
+            gate.run("answer", self.root, source, {"question_set_id": token, "tool_name": "AskUserQuestion",
+                     "tool_input": {"questions": [displayed]}, "tool_response": {
+                         "answers": {displayed["question"]: answer},
+                         "annotations": {displayed["question"]: {"notes": "승인 근거 " + answer}}}})
+            return token
+        chosen = record("design-01", "20만원")
+        private = record("design-01", "공유하지 않을 답")
+        other = record("design-02", "다른 목표의 답")
+        value = {"run_id": "design-01", "branch": "feat/limit", "question_set_ids": [chosen]}
+        def promote(**fields):
+            return gate.run("handoff", self.root, ".dev/main", {**value, **fields})[0]
+        with self.assertRaises(ValueError):
+            promote()
+        git("switch", "-c", "feat/limit")
+        with self.assertRaises(ValueError):
+            promote(question_set_ids=[chosen, other])
+        target = self.root / ".dev/feat-limit/decisions.md"
+        self.assertFalse(target.exists())
+        pointer = promote()["decision_refs"]
+        self.assertEqual(pointer, [f".dev/feat-limit/decisions.md#gx-question-{chosen}"])
+        body = target.read_text(encoding="utf-8")
+        self.assertIn("**A.** 20만원", body)
+        self.assertIn("메모: 승인 근거 20만원", body)
+        self.assertIn(f'id="gx-question-{chosen}"', body)
+        self.assertNotIn(private, body)
+        self.assertNotIn("공유하지 않을 답", body)
+        self.assertNotIn(other, body)
+        self.assertEqual(promote()["decision_refs"], pointer)
+        self.assertEqual(target.read_text(encoding="utf-8"), body)
+        target.write_text(body.replace("**A.** 20만원", "**A.** 30만원"), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            promote()
 
     def test_decision_written_before_receipt_failure_recovers_without_duplicate(self):
         self.register()

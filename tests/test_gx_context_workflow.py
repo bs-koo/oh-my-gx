@@ -1,6 +1,7 @@
 """공유 intake가 사실을 재질문하거나 관측을 요구사항으로 승격하지 않는지 검증한다."""
 
 import importlib.util
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -187,6 +188,81 @@ class ContextIntakeTests(unittest.TestCase):
 
 
 class ContextPlanTests(unittest.TestCase):
+    def test_revision_decision_link_must_be_shareable(self):
+        spec = importlib.util.spec_from_file_location("gx_revision", HELPER.with_name("revision.py"))
+        revision = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(revision)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            subprocess.run(["git", "init", str(root)], check=True, capture_output=True)
+            for rel in (".dev/feat/decisions.md", ".dev/main/decisions.md", "context/pay/policy.md"):
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('<a id="limit"></a>\n팀 결제 정책\n', encoding="utf-8")
+            source = ".dev/feat/decisions.md#limit"
+            self.assertEqual(revision.decision_source(root, source)[1], "limit")
+            with self.assertRaises(ValueError):
+                revision.decision_source(root, ".dev/main/decisions.md#limit")
+            (root / ".gitignore").write_text(".dev/\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                revision.decision_source(root, source)
+            (root / ".gitignore").unlink()
+            (root / ".claude").mkdir()
+            (root / ".claude/config.json").write_text('{"devArtifacts": "local"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                revision.decision_source(root, source)
+            self.assertEqual(revision.decision_source(root, "context/pay/policy.md#limit")[1], "limit")
+
+    def test_approved_revision_connects_new_acceptance_to_one_followup_and_survives_partial_save(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ledger = root / "context/pay/status.md"
+            schedule = root / ".dev/plan.md"
+            proof = root / ".dev/team/decisions.md"
+            for file in (ledger, schedule, proof):
+                file.parent.mkdir(parents=True, exist_ok=True)
+            old_fr = "| FR-1 | 100000 한도 | 100001 거절 | ✅ | #15 |"
+            old_w = "| W07 | 이전 구현 | pay | FR-1 | - | feat/old | 완료 |"
+            ledger.write_text("| ID | 요구사항 | AC | 상태 | PR |\n| - | - | - | - | - |\n" + old_fr + "\n\n메모\n", encoding="utf-8")
+            schedule.write_text("| ID | 작업 | 도메인 | 요구사항 | 의존 | 작업 위치 | 상태 |\n"
+                                "| - | - | - | - | - | - | - |\n" + old_w + "\n", encoding="utf-8")
+            proof.write_text('<a id="gx-question-policy"></a>\n200000원까지 허용\n', encoding="utf-8")
+            initial_ledger, initial_plan = ledger.read_bytes(), schedule.read_bytes()
+            command = [sys.executable, str(HELPER.with_name("plan.py")), "--project-root", directory]
+            args = ["--domain", "pay", "--revision-of", "FR-1", "--decision", ".dev/team/decisions.md#gx-question-policy",
+                    "--text", "충전 한도 200000원", "--ac", "200000 허용, 200001 거절", "--reserve-id", "FR-2"]
+
+            def run(*extra):
+                proc = subprocess.run([*command, *extra], capture_output=True)
+                self.assertEqual(proc.returncode, 0, proc.stdout.decode("utf-8") + proc.stderr.decode("utf-8"))
+                return json.loads(proc.stdout)
+
+            self.assertEqual(run(*args)["requirement"]["ID"], "FR-3")
+            self.assertEqual((ledger.read_bytes(), schedule.read_bytes()), (initial_ledger, initial_plan))
+            result = run(*args, "--apply")
+            self.assertEqual(result["work"]["ID"], "W08")
+            self.assertEqual(result["requirement"]["상태"], "⬜")
+            self.assertIn("200001", result["requirement"]["AC"])
+            self.assertIn("decisions.md#gx-question-policy", result["requirement"]["요구사항"])
+            self.assertIn(old_fr, ledger.read_text(encoding="utf-8"))
+            self.assertIn(old_w, schedule.read_text(encoding="utf-8"))
+            self.assertEqual(run()["ready"], ["W08"])
+            confirmed = ledger.read_bytes(), schedule.read_bytes()
+            for path, before in ((schedule, initial_plan), (ledger, initial_ledger)):
+                path.write_bytes(before)
+                run(*args, "--apply")
+                self.assertEqual((ledger.read_bytes(), schedule.read_bytes()), confirmed)
+            repeated = run(*args, "--apply")
+            self.assertTrue(repeated["existing-requirement"] and repeated["existing-work"])
+            self.assertEqual((ledger.read_bytes(), schedule.read_bytes()), confirmed)
+            # 첫 계획 등록과 두 개의 동시 재시도도 같은 번호 한 쌍으로 수렴한다.
+            ledger.write_bytes(initial_ledger)
+            schedule.unlink()
+            with ThreadPoolExecutor(2) as pool:
+                futures = [pool.submit(run, *args, "--apply") for _ in range(2)]
+                self.assertEqual([future.result()["work"]["ID"] for future in futures], ["W01", "W01"])
+            self.assertEqual(run()["ready"], ["W01"])
+
     def helper(self):
         path = HELPER.with_name("plan.py")
         self.assertTrue(path.is_file(), "소비 프로젝트에 설치되는 계획 검증 helper가 필요합니다")

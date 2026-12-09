@@ -167,7 +167,11 @@ rm -rf "$SB/.dev/gamma" "$SB/.dev/.active"
 printf 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\n' > "$SB/.dev/feat-x/state.md"
 assert_repo "verify 통과 후 무개입" commit1 PASS
 printf 'pipeline: gx-dev\nstatus: in_progress\n' > "$SB/.dev/feat-x/state.md"
-assert_repo "타 파이프라인 무개입" commit1 PASS
+assert_repo "이관하지 않은 gx-dev 작업은 직접 커밋 차단" commit1 deny
+printf 'pipeline: custom-review\nstatus: started\n' > "$SB/.dev/feat-x/state.md"
+assert_repo "무관한 외부 파이프라인에 개입하지 않음" commit1 PASS
+printf 'phase: implement\nstatus: in_progress\n' > "$SB/.dev/feat-x/state.md"
+assert_repo "이관하지 않은 GX 단계 기록은 직접 커밋 차단" commit1 deny
 
 echo "[4/7] verify 지문 (스테일 passed 감지)"
 fp_of() { local h idx tree; h=$(git -C "$SB" rev-parse --short HEAD 2>/dev/null || echo nohead)
@@ -198,6 +202,20 @@ assert_repo "빈 따옴표 지문 + passed → 구 세션 판정(무개입)" com
 printf 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\nverify-fingerprint: %s\n' "$FP" > "$SB/.dev/feat-x/state.md"
 (cd "$SB" && echo "v2 미검증 수정" >> app.txt)
 assert_repo "통과 후 코드 변경 → ask" commit1 ask
+payload commit_index "git commit -F /tmp/gx-test-message"
+printf 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\nverify-target: index\nverify-fingerprint: %s\n' "$FP" > "$SB/.dev/feat-x/state.md"
+assert_repo "선택 인덱스가 검증과 동일하면 미커밋 수정과 무관하게 통과" commit_index PASS
+(cd "$SB" && git add -- app.txt)
+assert_repo "선택 인덱스가 바뀌면 재검증 확인" commit_index ask
+(cd "$SB" && git reset -q HEAD -- app.txt)
+printf 'pipeline: gx-tdd\nstatus: in_progress\nscope-status: closed\nverify-status: passed\n' > "$SB/.dev/feat-x/state.md"
+assert_repo "예전 범위 종료를 검증 통과로 우회할 수 없음" commit_index deny
+printf 'pipeline: gx-dev\nstatus: in_progress\nverify-status: passed\n' > "$SB/.dev/feat-x/state.md"
+assert_repo "미이관 개발 작업의 직접 커밋 중단" commit_index deny
+printf 'pipeline: gx-dev\npipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\n' > "$SB/.dev/feat-x/state.md"
+assert_repo "중복 파이프라인 기록으로 직접 커밋할 수 없음" commit_index deny
+printf 'pipeline: gx-tdd\nstatus: unknown\nverify-status: passed\n' > "$SB/.dev/feat-x/state.md"
+assert_repo "정의되지 않은 작업 상태는 통과로 보지 않음" commit_index deny
 CUR=$(fp_of)
 printf 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\nverify-fingerprint: "%s"\n' "$FP" > "$SB/.dev/feat-x/state.md"
 assert_text "불일치 사유에 기록 지문" commit1 "기록 $FP"
@@ -351,7 +369,7 @@ else
     echo "  FAIL: 렌더링 출력이 비었다 (자체 검증에서 멈췄을 수 있다)"; FAIL=1
   elif printf '%s' "$RENDER" | grep -q '\${'; then
     echo "  FAIL: 렌더링 결과에 미치환 변수가 남았다 — Codex에서 경로 해석이 깨진다"; FAIL=1
-  elif ! printf '%s' "$RENDER" | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d["hooks"]["PreToolUse"][0]; assert g["matcher"] == "^Bash$"; assert "codex_hook.py" in g["hooks"][0]["command"]; assert "commandWindows" in g["hooks"][0]' 2>/dev/null; then
+  elif ! printf '%s' "$RENDER" | "${REALPY:-python3}" -c 'import json,sys; d=json.load(sys.stdin); g=d["hooks"]["PreToolUse"][0]; assert g["matcher"] == "^Bash$"; assert "codex_hook.py" in g["hooks"][0]["command"]; assert "commandWindows" in g["hooks"][0]' 2>/dev/null; then
     echo "  FAIL: 렌더링 결과의 JSON·Codex 훅 매칭·어댑터 명령이 유효하지 않다"; FAIL=1
   else
     echo "  ok: hooks.json 렌더링 → 유효 JSON·Bash 매칭·어댑터 명령"

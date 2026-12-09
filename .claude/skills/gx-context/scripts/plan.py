@@ -59,7 +59,7 @@ def parse_table(text, header, allow_empty=False):
 
 
 def parse(path):
-    return parse_table(Path(path).read_text(encoding="utf-8"), HEADER)
+    return parse_table(Path(path).read_text(encoding="utf-8-sig"), HEADER)
 
 
 def check(rows):
@@ -233,7 +233,7 @@ def inspect_project(project_root, plan_path=None):
     rows = parse(plan_path)
     ledger = []
     for path in sorted((root / "context").glob("*/status.md")):
-        items = parse_table(path.read_text(encoding="utf-8"), LEDGER_HEADER, allow_empty=True)
+        items = parse_table(path.read_text(encoding="utf-8-sig"), LEDGER_HEADER, allow_empty=True)
         ledger.extend({"domain": path.parent.name, "id": row["ID"],
                        "text": row["요구사항"], "status": row["상태"]} for row in items)
     return analyze(rows, ledger)
@@ -243,13 +243,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", required=True, type=Path)
     parser.add_argument("--plan", type=Path)
+    parser.add_argument("--revision-of", help="개정할 완료 FR/NFR")
+    parser.add_argument("--domain")
+    parser.add_argument("--text")
+    parser.add_argument("--ac")
+    parser.add_argument("--decision", help="공유한 결정의 프로젝트 상대경로#절")
+    parser.add_argument("--reserve-id", action="append", default=[], help="같은 입력에 예약된 FR/NFR 번호")
+    parser.add_argument("--apply", action="store_true", help="사용자가 승인한 개정과 후속 W를 저장")
     args = parser.parse_args()
     try:
-        result = inspect_project(args.project_root, args.plan)
+        if args.revision_of:
+            if args.plan:
+                raise ValueError("개정에는 프로젝트의 공유 계획표 .dev/plan.md를 사용합니다.")
+            from revision import propose
+            result = propose(sys.modules[__name__], args)
+        else:
+            if any((args.apply, args.domain, args.text, args.ac, args.decision, args.reserve_id)):
+                raise ValueError("개정 옵션에는 --revision-of가 필요합니다.")
+            result = inspect_project(args.project_root, args.plan)
     except (OSError, ValueError) as exc:
         result = {"errors": [str(exc)], "ready": []}
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 1 if result["errors"] else 0
+    return 1 if result.get("errors") else 0
 
 
 if __name__ == "__main__":

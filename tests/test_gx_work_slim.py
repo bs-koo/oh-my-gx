@@ -51,6 +51,20 @@ def broken_links(roots, only=()):
 
 
 class SlimSkillTests(unittest.TestCase):
+    def test_tdd_exposes_a_plan_before_small_changes(self):
+        skill = (SKILLS / "gx-tdd/SKILL.md").read_text(encoding="utf-8")
+        planning = skill.split("## 작업 시작과 계획", 1)[1].split("\n## ", 1)[0]
+        small_change = next(line for line in planning.splitlines() if "한두 파일" in line)
+        for field in ("기대 동작", "변경 범위", "검증 방법"):
+            with self.subTest(field=field):
+                self.assertIn(field, small_change)
+        self.assertRegex(small_change, r"테스트[^.]*구현[^.]*전")
+        self.assertRegex(small_change, r"사용자에게[^.]*(보여|제시|알리|전달)")
+        self.assertRegex(small_change, r"승인[^.]*(없이|생략|않)")
+        self.assertIn("독립 설계 비판", planning)
+        record = next(line for line in skill.splitlines() if "`state.md`" in line and "기록" in line)
+        self.assertRegex(record, r"수정 전[^\n]*작은 수정")
+
     def test_skill_md_is_within_limit(self):
         for name in SLIM:
             body = (SKILLS / name / "SKILL.md").read_bytes().replace(b"\r\n", b"\n")

@@ -21,7 +21,7 @@ RUNTIME = ['.dev/*/ralph.lock', '.dev/*/iter-*.log', '.dev/*/auto-stash.txt', '.
 LARGE_DEV_FILE = 50 * 1024 * 1024
 
 
-def git(root, *args, check=True, index=None):
+def git(root, *args, check=True, index=None, input_data=None):
     env = os.environ.copy()
     env['GIT_OPTIONAL_LOCKS'] = '0'
     # 사용자 환경의 pathspec 해석 변수가 RUNTIME glob과 :(literal) 의미를 바꾸지 않게 한다.
@@ -31,7 +31,7 @@ def git(root, *args, check=True, index=None):
     if index is not None:
         env['GIT_INDEX_FILE'] = str(index)
         options += ['-c', 'core.splitIndex=false']
-    proc = subprocess.run(['git', *options, *args],
+    proc = subprocess.run(['git', *options, *args], input=input_data,
                           cwd=root, capture_output=True, timeout=30, env=env)
     if check and proc.returncode:
         raise ValueError(proc.stderr.decode('utf-8', errors='replace').strip())
@@ -131,12 +131,48 @@ def sensitive_patterns(root):
     sensitive = config.get('sensitiveFilePatterns', [])
     if not isinstance(sensitive, list) or any(not isinstance(p, str) for p in sensitive):
         raise ValueError('sensitiveFilePatterns는 문자열 배열이어야 합니다')
-    return sensitive
+    defaults_path = Path(__file__).resolve().parents[1] / '.claude/skills/gx-setup/references/config.template.json'
+    defaults = json.loads(defaults_path.read_text(encoding='utf-8'))['sensitiveFilePatterns']
+    return list(dict.fromkeys([*defaults, *sensitive]))
 
 
 def is_sensitive(path, patterns):
     return any(fnmatch.fnmatchcase(path, pattern) or ('/' not in pattern and fnmatch.fnmatchcase(Path(path).name, pattern))
                for pattern in patterns)
+
+
+def restore_uncommitted_staging(root, index, lock, snapshot, meta, current):
+    """Restore the original staged versions of files omitted from the successful commit."""
+    original = snapshot / 'original.index'
+    if not original.is_file():
+        return []
+    before = meta['head'][0]
+    staged = git(root, 'diff', '--cached', '--name-only', '--no-renames', '-z',
+                 *([before] if before else []), index=original).stdout.split(b'\0')
+    if not any(staged):
+        return []
+    if before:
+        changes = git(root, 'diff', '--name-only', '--no-renames', '-z', before, current[0]).stdout
+    else:
+        changes = git(root, 'ls-tree', '-r', '--name-only', '-z', current[0]).stdout
+    omitted = sorted(set(staged) - set(changes.split(b'\0')) - {b''})
+    if not omitted:
+        return []
+    paths_to_restore = [path.decode('utf-8') for path in omitted]
+    records = git(root, 'ls-files', '--stage', '-z', '--',
+                  *(':(literal)' + path for path in paths_to_restore), index=original).stdout
+    remove = b''.join(b'0 ' + b'0' * len(current[0]) + b'\t' + path + b'\0' for path in omitted)
+    with exclusive(lock):
+        if identity(root) != current or not same_index(root, index, meta):
+            raise ValueError('커밋 뒤 HEAD/index가 외부에서 변경됐습니다. 기존 스테이징 사본을 보존합니다')
+        with tempfile.TemporaryDirectory(prefix='reinstate-', dir=snapshot) as directory:
+            replacement = Path(directory) / 'index'
+            shutil.copyfile(index, replacement)
+            git(root, 'update-index', '-z', '--index-info', index=replacement, input_data=remove + records)
+            if identity(root) != current:
+                raise ValueError('스테이징 복구 중 HEAD가 외부에서 변경됐습니다. 기존 스테이징 사본을 보존합니다')
+            os.replace(replacement, index)
+    return paths_to_restore
 
 
 def prepare(root, payload):
@@ -209,7 +245,7 @@ def run(payload):
     if payload['action'] == 'preview':
         return preview(root, payload)
     if payload['action'] == 'accept-risk':
-        return accept_risk(root)
+        return accept_risk(root, payload.get('target', 'worktree'))
     if payload['action'] == 'prepare':
         return prepare(root, payload)
     index = Path(text(root, 'rev-parse', '--git-path', 'index'))
@@ -248,16 +284,42 @@ def run(payload):
             current = identity(root)
             if current[1] != meta['head'][1] or current[0] == meta['head'][0]:
                 raise ValueError('같은 브랜치의 성공한 새 HEAD가 확인되지 않았습니다')
+            parents = text(root, 'show', '-s', '--format=%P', current[0]).split()
+            if (parents[0] if parents else '') != meta['head'][0]:
+                raise ValueError('준비한 부모 커밋과 실제 커밋의 부모가 다릅니다. snapshot을 보존합니다')
+            actual_tree = text(root, 'rev-parse', current[0] + '^{tree}')
+            matches = actual_tree == meta.get('expectedTree')
+            if 'expectedTree' not in meta:
+                # 업데이트 전 준비한 snapshot에는 blob·mode를 포함하는 예상 index 서명이 있다.
+                with tempfile.TemporaryDirectory(dir=snapshot) as directory:
+                    committed_index = Path(directory) / 'index'
+                    git(root, 'read-tree', actual_tree, index=committed_index)
+                    matches = semantic_index(root, committed_index) == meta['expectedEntries']
+                    if not matches:
+                        # 커밋 트리는 assume-unchanged 등 index 플래그를 담지 않는다.
+                        # 현재 index의 독립 사본이 저장된 서명과 일치할 때만 그 트리를 사용한다.
+                        retained = index_bytes(index)
+                        if retained is not None:
+                            committed_index.write_bytes(retained)
+                            if same_index(root, committed_index, meta):
+                                expected = git(root, 'write-tree', index=committed_index).stdout.decode('ascii').strip()
+                                matches = expected == actual_tree
+            if not matches:
+                (snapshot / 'unverified-commit').write_text(current[0] + '\n', encoding='ascii')
+                raise ValueError('준비한 파일 트리와 실제 커밋이 다릅니다. push·PR을 중단하고 snapshot을 보존합니다')
+            restored = restore_uncommitted_staging(root, index, lock, snapshot, meta, current)
             for name in ('original.index', 'metadata.json'):
                 (snapshot / name).unlink(missing_ok=True)
             result = {'finished': True}
+            if restored:
+                result['restoredStaging'] = restored
             finished = True
         else:
             if identity(root) != meta['head']:
                 raise ValueError('HEAD/브랜치가 변경됐습니다. index와 snapshot을 보존합니다')
             if not same_index(root, index, meta):
                 raise ValueError('index가 외부에서 변경됐습니다. snapshot을 보존하고 중단합니다')
-            if action == 'stage':
+            if action in ('stage', 'refresh-state'):
                 # 미해결 충돌 경로가 있으면 add -A가 충돌 표식이 든 파일을 해결된 것으로 스테이징한다. index를 바꾸기 전에 거부한다.
                 if git(root, 'ls-files', '-u', '-z').stdout:
                     raise ValueError('미해결 병합 충돌 경로가 있습니다(git ls-files -u). 충돌을 해결하고 '
@@ -267,8 +329,17 @@ def run(payload):
                     selected = paths(selected)
                 excluded = paths(payload.get('excludes', []))
                 staged0, changed0, untracked0 = candidates(root, meta['head'][0])
-                local, large = dev_exclusions(root, (set(changed0 + untracked0) | staged0) - {''},
-                                              payload.get('devArtifacts'))
+                refresh = action == 'refresh-state'
+                if refresh:
+                    state = '.dev/' + meta['head'][1].removeprefix('refs/heads/').replace('/', '-') + '/state.md'
+                    if state not in staged0:
+                        return {'refreshed': False}
+                    selected = [state]
+                    excluded = meta['excludes']
+                    local, large = [], []
+                else:
+                    local, large = dev_exclusions(root, (set(changed0 + untracked0) | staged0) - {''},
+                                                  payload.get('devArtifacts'))
                 # 명시 제외와 같은 경로로 다뤄 assert-excluded가 커밋 직전에 다시 확인한다.
                 excluded = excluded + [p for p in local + large if p not in excluded]
                 untrack = paths(payload.get('untrack', []))
@@ -309,7 +380,7 @@ def run(payload):
                         git(root, 'rm', '-r', '-f', '--cached', '--ignore-unmatch', '--',
                             *(':(literal)' + p for p in untrack), index=staged_index)
                     unstaged = []
-                    if selected is not None:
+                    if selected is not None and not refresh:
                         # 일부 범위 커밋이면 범위 밖에 이미 staged된 항목을 HEAD 기준으로 내린다(작업 파일은 보존).
                         scope = [p.rstrip('/') for p in selected]
                         unstaged = sorted(p for p in git(root, 'diff', '--cached', '--name-only', '--no-renames', '-z',
@@ -323,8 +394,11 @@ def run(payload):
                             git(root, 'rm', '-r', '-f', '--cached', '--ignore-unmatch', '--',
                                 *(':(literal)' + p for p in unstaged), index=staged_index)
                     assert_excluded(root, specs, index=staged_index, base=meta['head'][0])
+                    # 검증 지문에서 제외하는 .dev도 실제 커밋에 포함되므로 전체 트리를 보존한다.
+                    expected_tree = git(root, 'write-tree', index=staged_index).stdout.decode('ascii').strip()
                     candidate = index_bytes(staged_index)
                     next_meta = {**meta, 'expectedHash': digest(candidate),
+                                 'expectedTree': expected_tree,
                                  'expectedEntries': semantic_index(root, staged_index), 'excludes': excluded}
                     # 실제 index.lock은 publish·metadata 확정 동안 유지한다. 중간의 외부
                     # staged 변경은 새 expected로 채택하지 않고 그대로 보존한다.
@@ -350,6 +424,8 @@ def run(payload):
                                 os.replace(rollback, index)
                             raise
                 result = {'staged': True, 'unstaged': unstaged, 'devExcluded': local, 'largeExcluded': large}
+                if refresh:
+                    result['refreshed'] = True
             elif action == 'assert-excluded':
                 assert_excluded(root, [':(literal)' + p for p in meta['excludes']] + RUNTIME,
                                 base=meta['head'][0])
@@ -385,7 +461,7 @@ def run(payload):
     return result
 
 
-def accept_risk(root):
+def accept_risk(root, target):
     """Claude Code에서 실제 사용자 응답으로 받은 verify 미통과 커밋 위험 수용을 현재 트리에 묶는다.
 
     훅 G3는 이 토큰의 트리가 현재 트리와 같으면 다시 묻지 않는다. 트리 지문은 Codex helper와 같은 계산(.git/objects 무쓰기)이다.
@@ -396,14 +472,19 @@ def accept_risk(root):
     for path in (token.parent.parent, token.parent, token):
         if path.is_symlink() or (path.exists() and os.path.normcase(str(path.resolve())) != os.path.normcase(str(path))):
             raise ValueError(f'위험 수용 토큰 경로가 링크이거나 저장소 밖으로 해석됩니다: {path.relative_to(root).as_posix()}')
-    proc = subprocess.run([sys.executable, str(Path(__file__).with_name('codex-fingerprint.py')), '--cwd', str(root)],
+    if target not in ('worktree', 'index'):
+        raise ValueError('커밋 예외는 작업 트리 또는 선택 스테이징에만 적용합니다')
+    proc = subprocess.run([sys.executable, str(Path(__file__).with_name('codex-fingerprint.py')), '--cwd', str(root),
+                           '--target', target],
                           capture_output=True, timeout=60)
     value = proc.stdout.decode('ascii', errors='replace').strip()
     if proc.returncode or not re.fullmatch(r'[0-9a-f]+:[0-9a-f]{12}', value):
         raise ValueError('트리 지문을 계산하지 못했습니다: ' + proc.stderr.decode('utf-8', errors='replace').strip())
     tree = value.split(':')[1]
     token.parent.mkdir(parents=True, exist_ok=True)
-    token.write_text(f'tree: {tree}\n', encoding='utf-8')
+    # 기존 작업 트리 표식은 tree 한 줄이다. 선택 인덱스의 명시적 수용만 따로 구분한다.
+    target_line = 'target: index\n' if target == 'index' else ''
+    token.write_text(f'tree: {tree}\n' + target_line, encoding='utf-8')
     return {'token': token.relative_to(root).as_posix(), 'tree': tree}
 
 

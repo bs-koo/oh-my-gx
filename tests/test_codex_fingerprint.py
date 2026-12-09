@@ -81,8 +81,10 @@ class FingerprintTests(unittest.TestCase):
     def test_dev_and_staging_do_not_change_fingerprint_but_code_does(self):
         first = self.invoke()
         self.assertEqual(first.returncode, 0, first.stderr)
+        self.git(self.cwd, 'add', '.dev/state.md')
         (self.cwd / '.dev/state.md').write_text('state: third\n', encoding='utf-8')
         self.assertEqual(self.invoke().stdout, first.stdout)
+        self.assertEqual(self.git(self.cwd, 'show', ':.dev/state.md'), 'state: new')
         self.git(self.cwd, 'add', '.claude/config.json')
         self.assertEqual(self.invoke().stdout, first.stdout)
         (self.cwd / '.claude/config.json').write_text('{"vcs":"svn"}\n', encoding='utf-8')

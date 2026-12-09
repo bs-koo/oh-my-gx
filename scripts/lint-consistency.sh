@@ -6,7 +6,7 @@
 #  1. 버전 4중 일치 (.claude-plugin/plugin.json / marketplace.json / .codex-plugin/plugin.json / CHANGELOG) + 태그 이후 변경 시 버전 상승
 #  2. 서브에이전트 도구명 Task 통일 (Agent( 호출 문법·allowed-tools Agent 선언 금지)
 #  3. RGR 드리프트 키워드 (refactor 금지 목록 3파일 일치, green 재호출 상한, 프로젝트 루트 전달, reviewer verdict 블록)
-#  4. verify 게이트 판별식 키 존재 (rules 2 + 스킬 3 + 훅 1) + 지문 계약·계산 규약
+#  4. verify 상태·지문 기록, 스테이징·HEAD 소비 경로와 훅 계산 규약
 #  5. 디스패치 이름 ↔ agents/ 정의 대조
 #  6. 셸 스크립트 CRLF 금지
 #  7. 훅 스크립트 bash 문법
@@ -41,7 +41,7 @@ ok()   { echo "  ok: $1"; }
 # TDD 실행 계약은 main과 명시적으로 읽는 참조만 검사한다.
 # gx-work는 진입/정리만 맡으므로 별도 계약으로 검사한다.
 WORK_SKILL_TEXT=$(cat .claude/skills/gx-work/SKILL.md)
-# gx-tdd는 목표·제약·완료 기준만 적은 SKILL.md 한 파일이다(절차 참조 문서 삭제).
+# gx-tdd의 필수 실행 계약은 본문에 있고, 상세 계획은 필요할 때 읽는다.
 TDD_SKILL_TEXT=$(cat .claude/skills/gx-tdd/SKILL.md)
 skill_contract_text() {
   if [ "$1" = .claude/skills/gx-work/SKILL.md ]; then
@@ -137,22 +137,25 @@ grep -q "quality_verdict" agents/reviewer.md \
 [ "$FAIL" -eq 0 ] && ok "금지 목록 5항목×3파일, 재호출 상한, 프로젝트 루트 전달, reviewer verdict 블록 정의"
 
 echo "[4/27] verify 게이트 판별식 키 존재"
-for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md \
-         .claude/skills/gx-commit/SKILL.md .claude/skills/gx-pull-request/SKILL.md \
-         .claude/skills/gx-tdd/SKILL.md; do
+for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-tdd/SKILL.md; do
   grep -q "pipeline: gx-tdd" "$f" || fail "판별식 키(pipeline: gx-tdd) 누락: $f"
   grep -q "verify-status" "$f"   || fail "판별식 키(verify-status) 누락: $f"
 done
-# 훅은 gx-tdd·gx-ralph 두 파이프라인을 통합 정규식으로 인식해야 한다.
-# 주석에 남은 리터럴이 아닌 코드 패턴 자체를 검사한다 (주석 의존 금지).
-grep -qE 'pipeline: \(gx-tdd\|gx-ralph\)' .claude/hooks/pre-tool-guard.sh \
-  || fail "훅 판별식이 통합 정규식(pipeline: (gx-tdd|gx-ralph))이 아님: pre-tool-guard.sh"
+# 훅이 지원하는 현재·과거 GX 서명을 확인한다. 실제 허용·차단 판정은 hook-tests.sh에서 실행한다.
+for pipeline in gx-tdd gx-dev gx-ralph; do
+  grep -qF "$pipeline" <(sed '/^[[:space:]]*#/d' .claude/hooks/pre-tool-guard.sh) \
+    || fail "훅의 GX 파이프라인 식별 누락: $pipeline"
+done
 grep -q "verify-status" .claude/hooks/pre-tool-guard.sh \
   || fail "판별식 키(verify-status) 누락: pre-tool-guard.sh"
-# verify 지문 계약: 게이트 4층(훅·라우팅·commit·PR) + 생산자(gx-verify)·기록자(gx-tdd)가 모두 인지해야 한다
-for f in .claude/rules/skill-routing.md .claude/skills/gx-commit/SKILL.md \
-         .claude/skills/gx-pull-request/SKILL.md .claude/skills/gx-tdd/SKILL.md \
-         .claude/skills/gx-verify/SKILL.md; do
+# 커밋·PR은 상태 파일을 재해석하지 않고 정확한 Git 대상을 공통 도우미에 넘긴다.
+for pair in 'gx-commit index' 'gx-pull-request head'; do
+  read -r skill target <<< "$pair"
+  f=".claude/skills/$skill/SKILL.md"
+  grep -qF "check --target $target" "$f" || fail "$skill 검증 대상 누락: $target"
+  grep -qF "gx-verify/references/targets.md" "$f" || fail "$skill 검증 절차 링크 누락"
+done
+for f in .claude/rules/skill-routing.md .claude/skills/gx-tdd/SKILL.md .claude/skills/gx-verify/SKILL.md scripts/gx-verify-target.py; do
   grep -q "verify-fingerprint" "$f" || fail "verify 지문 계약 누락: $f"
 done
 grep -q "compute_fingerprint" .claude/hooks/pre-tool-guard.sh \
@@ -164,7 +167,7 @@ for f in .claude/hooks/pre-tool-guard.sh .claude/skills/gx-verify/SKILL.md scrip
   grep -qF 'rm -r --cached -q --ignore-unmatch .dev' <(skill_contract_text "$f") || fail "지문 계산의 .dev 제외 규약 누락: $f"
   grep -qF 'write-tree' <(skill_contract_text "$f") || fail "지문 계산의 트리 해시 규약 누락: $f"
 done
-[ "$FAIL" -eq 0 ] && ok "판별식 키 5개 문서 + 훅 통합 정규식 + 지문 계약 5곳·계산 규약 3곳 확인"
+[ "$FAIL" -eq 0 ] && ok "상태 기록·훅·커밋 인덱스·PR HEAD의 지문 계약 확인"
 
 echo "[5/27] 디스패치 이름 ↔ agents/ 대조"
 BUILTIN="Explore general-purpose"
@@ -446,16 +449,18 @@ for item in 'ID가 중복되지 않는다' '표에 실제로 있다' '서로 물
     || fail "plan.md 무결성 확인 항목 누락: $item"
 done
 # 픽스처로 파서를 검증한다 — plan.md 자체는 소비 프로젝트의 런타임 파일이라 이 저장소에 없다
-if command -v python3 >/dev/null 2>&1; then
+PYTHON=python3
+if ! "$PYTHON" -V >/dev/null 2>&1; then PYTHON=python; fi
+if "$PYTHON" -V >/dev/null 2>&1; then
   # twotables: 의존 근거 각주 등 표가 둘 이상이어도 첫 표만 읽어야 한다
   for good in valid twotables; do
-    python3 scripts/plan-lint.py "tests/fixtures/plan-$good.md" >/dev/null 2>&1     || fail "정상 픽스처 plan-$good.md가 plan-lint를 통과하지 못함"
+    "$PYTHON" scripts/plan-lint.py "tests/fixtures/plan-$good.md" >/dev/null 2>&1 || fail "정상 픽스처 plan-$good.md가 plan-lint를 통과하지 못함"
   done
   for bad in cycle badref; do
-    python3 scripts/plan-lint.py "tests/fixtures/plan-$bad.md" >/dev/null 2>&1       && fail "오류 픽스처 plan-$bad.md를 검출하지 못함"
+    "$PYTHON" scripts/plan-lint.py "tests/fixtures/plan-$bad.md" >/dev/null 2>&1 && fail "오류 픽스처 plan-$bad.md를 검출하지 못함"
   done
 else
-  echo "  (python3 없음 — plan-lint 픽스처 검사 건너뜀)"
+  fail "Python 실행기를 찾지 못해 plan-lint 픽스처를 검사할 수 없음"
 fi
 # 의사결정 기록 훅: 스크립트 실체 + 양 하네스 매니페스트 + 머지 전략
 test -f .claude/hooks/capture-decision.sh || fail "capture-decision.sh 누락"
@@ -523,7 +528,7 @@ fi
 
 echo "[26/27] Codex 훅 배치·실측 계약"
 CODEX_MD=.claude/rules/harness-codex.md
-python3 -c 'import json; from pathlib import Path; h=json.loads(Path("hooks.json").read_text(encoding="utf-8")); assert any(x.get("matcher") == "^Bash$" for x in h["hooks"]["PreToolUse"]); assert all("commandWindows" in y for x in h["hooks"]["PreToolUse"] for y in x["hooks"])' \
+"$PYTHON" -c 'import json; from pathlib import Path; h=json.loads(Path("hooks.json").read_text(encoding="utf-8")); assert any(x.get("matcher") == "^Bash$" for x in h["hooks"]["PreToolUse"]); assert all("commandWindows" in y for x in h["hooks"]["PreToolUse"] for y in x["hooks"])' \
   || fail "Codex hooks.json 파싱·Bash matcher·Windows 명령 계약 위반"
 [ -f .claude/hooks/codex_hook.py ] || fail "Codex Python 훅 어댑터 누락"
 grep -qF 'codex-runtime.md' "$CODEX_MD" || fail "Codex 문서에서 역할 매핑 링크 누락"

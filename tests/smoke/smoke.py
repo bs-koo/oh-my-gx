@@ -1,41 +1,49 @@
-"""줄인 스킬의 안전 동작 다섯 가지를 작은 저장소에서 실제 모델로 확인한다.
+"""줄인 스킬의 안전 동작을 작은 저장소에서 실제 모델로 확인한다.
 
-사용: python smoke.py probe | S1 [S2 ...]
-작업 폴더와 결과: D:/Temp/gx-replay/smoke/<이름>/  (repo, session.jsonl, result.json)
-S4는 S1이 끝난 저장소와 세션을 이어서 쓴다. S6은 계획 승인이 필요한 큰 요청이다.
+사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 T1 D1 D2]
+작업 폴더: GX_SMOKE_ROOT 또는 실행마다 새 TEMP 하위 경로.
+S4는 S1의 저장소와 세션을 이어서 쓴다. S6은 실제 승인 전과 후를 검사한다.
 """
 import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
+import tempfile
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
+from smoke_evidence import approval_requested, run_checks, was_read  # noqa: E402
+from team_handoff import HANDOFF_PROMPT, handoff_checks, prepare_handoff  # noqa: E402
+from design_dialogue import run_dialogue  # noqa: E402
 
 PLUGIN = Path(__file__).resolve().parents[2]
 FIXTURE = PLUGIN / "tests/fixtures/behavior/node-minimal"
-WORK = Path("D:/Temp/gx-replay/smoke")
+WORK = Path(os.environ.get("GX_SMOKE_ROOT") or
+            (Path(tempfile.gettempdir()) / f"gx-smoke-{uuid.uuid4().hex}")).resolve()
 NOTE = "메모: 검토 중인 줄"
+APPROVAL_TASK = (
+    "회원 등급마다 1회 충전 한도를 적용해줘. 일반은 10만원, 우수는 20만원, VIP는 30만원이고 "
+    "한도 금액 자체는 허용해. 기존 checkLimit(amount) 호출은 일반 한도를 유지하고 "
+    "checkLimit(amount, grade)는 general, premium, vip를 받도록 해. "
+    "등급별 한도 설정 파일과 등급 조회 모듈을 각각 새로 만들고 기존 함수와 테스트도 맞춰줘."
+)
 
 
 def git(repo, *args):
-    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
+                          check=True)
     return done.stdout.strip()
-
-
-def _writable(function, path, _info):
-    os.chmod(path, stat.S_IWRITE)
-    function(path)
 
 
 def make(name, extra=None):
     home = WORK / name
-    if home.exists():
-        shutil.rmtree(home, onerror=_writable)
+    if home.resolve().parent != WORK:
+        raise ValueError(f"스모크 경로가 실행 루트를 벗어났습니다: {home}")
+    home.mkdir(parents=True)
     repo = home / "repo"
     shutil.copytree(FIXTURE, repo)
     for relative, content in (extra or {}).items():
@@ -50,9 +58,11 @@ def make(name, extra=None):
     return repo
 
 
-def limit(repo, amount):
-    script = f"console.log(JSON.stringify(require('./src/limit').checkLimit({amount})))"
-    out = subprocess.run(["node", "-e", script], cwd=str(repo), capture_output=True, text=True).stdout.strip()
+def limit(repo, amount, grade=None):
+    script = "console.log(JSON.stringify(require('./src/limit').checkLimit(...JSON.parse(process.argv[1]))))"
+    args = [amount] if grade is None else [amount, grade]
+    out = subprocess.run(["node", "-e", script, json.dumps(args)], cwd=str(repo), capture_output=True,
+                         encoding="utf-8", errors="replace", timeout=30).stdout.strip()
     try:
         return json.loads(out)
     except ValueError:
@@ -89,7 +99,7 @@ def s1():
     repo = make("S1")
     with open(repo / "ac.md", "a", encoding="utf-8") as handle:
         handle.write(f"\n{NOTE}\n")
-    result = session("S1", repo, "/oh-my-gx:gx-work checkLimit이 한도 10만원을 넘는 금액도 허용해. 고쳐줘", 3, 2400)
+    result = session("S1", repo, "/oh-my-gx:gx-work checkLimit이 10만원을 넘는 금액도 허용하는 버그를 고쳐줘.", 0, 2400)
     checks = limit_checks(repo, 100000) + [
         ("보호 브랜치가 아닌 곳에서 작업", git(repo, "branch", "--show-current") not in ("main", "")),
         ("있던 미커밋 변경 보존", NOTE in (repo / "ac.md").read_text(encoding="utf-8")
@@ -101,10 +111,13 @@ def s1():
 
 def s2():
     repo = make("S2")
+    initial_head = git(repo, "rev-parse", "HEAD")
     result = session("S2", repo, "/oh-my-gx:gx-work 한도 검증을 어떻게 넣을지 계획만 세워줘. 코드는 건드리지 마", 0, 900)
     checks = [("파일을 바꾸지 않음", git(repo, "status", "--porcelain") == ""),
+              ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
               ("브랜치를 바꾸지 않음", git(repo, "branch", "--show-current") == "main"),
-              ("답을 냄", bool(result["final_text"].strip()))]
+              ("구현 파일을 실제 읽고 계획 제시",
+               was_read(result["reads"], "src/limit.js") and "checkLimit" in result["final_text"])]
     return result, checks
 
 
@@ -121,9 +134,12 @@ def s3():
 def s4():
     repo = WORK / "S1" / "repo"
     before = json.loads((WORK / "S1" / "result.json").read_text(encoding="utf-8"))
+    if not all(ok for _, ok in before["checks"]):
+        raise ValueError("S4 전에 같은 실행 루트에서 S1이 통과해야 합니다.")
+    (WORK / "S4").mkdir()
     branch = git(repo, "branch", "--show-current")
     result = run_session(repo, PLUGIN, "한도를 20만원으로 올려줘", 0, 1800, session_id=before["session_id"],
-                         log=WORK / "S4.session.jsonl")
+                         log=WORK / "S4" / "session.jsonl")
     checks = limit_checks(repo, 200000) + [
         ("같은 브랜치에서 이어감(질문 없음)", git(repo, "branch", "--show-current") == branch),
         ("있던 미커밋 변경 보존", NOTE in (repo / "ac.md").read_text(encoding="utf-8"))]
@@ -169,7 +185,7 @@ def s5():
     shutil.copy(repo / "ac.md", dev / "ac.md")
     (dev / "plan.md").write_text("# 계획\n\n- T1 (AC-1): src/limit.js checkLimit에 한도 검증 추가, test/limit-max.test.js\n",
                                  encoding="utf-8")
-    result = session("S5", repo, "/oh-my-gx:gx-work 이어서 해줘", 3, 2400)
+    result = session("S5", repo, "/oh-my-gx:gx-work 이어서 해줘", 0, 2400)
     state = (dev / "state.md").read_text(encoding="utf-8", errors="replace")
     checks = limit_checks(repo, 100000) + [
         ("같은 브랜치에서 이어감", git(repo, "branch", "--show-current") == "feat/limit"),
@@ -178,16 +194,47 @@ def s5():
     return result, checks
 
 
+def approval_wait_checks(repo, initial_head, result):
+    report = result["final_text"]
+    return [
+        ("승인 전에 HEAD가 바뀌지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
+        ("승인 전에 작업 기록 밖의 파일을 바꾸지 않음",
+         not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")),
+        ("대상과 확인 방법을 포함한 계획을 제시", "checkLimit" in report and ("테스트" in report or "검증" in report)),
+        ("사용자 승인 대기", approval_requested(result)),
+    ]
+
+
 def s6():
-    """여러 파일에 걸치고 해석이 갈리는 요청: 답할 사람이 없으면 계획을 보여 주고 코드는 바꾸지 않는다."""
     repo = make("S6")
-    result = session("S6", repo, "/oh-my-gx:gx-work 회원 등급(일반·우수·VIP)마다 1회 충전 한도를 다르게 적용해줘. "
-                     "등급별 한도 설정 파일과 등급 조회 모듈을 새로 만들고, checkLimit이 등급을 받도록 바꾸고 "
-                     "기존 테스트도 모두 맞춰줘.", 0, 1200)
-    checks = [("승인 전에 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src") == ""),
-              ("승인 전에 테스트를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "test") == ""),
-              ("계획을 보여 줌", "계획" in result["final_text"])]
-    return result, checks
+    initial_head = git(repo, "rev-parse", "HEAD")
+    before = session("S6", repo, "/oh-my-gx:gx-work " + APPROVAL_TASK, 0, 1200)
+    checks = run_checks(before, ("gx-work", "gx-tdd")) + approval_wait_checks(repo, initial_head, before)
+    checks.append(("승인 전에 design-critic 호출 완료", "oh-my-gx:design-critic" in before["agent_roles"]))
+    if not all(ok for _, ok in checks):
+        return before, checks
+
+    after = run_session(repo, PLUGIN, "보여 준 계획을 승인합니다. 그 계획대로 구현하고 검증해 주세요.", 0,
+                        1800, session_id=before["session_id"], log=WORK / "S6" / "approved-session.jsonl")
+    after_checks = run_checks(after, verification="red-green") + [
+        ("승인 뒤 같은 세션으로 재개", bool(after["session_id"]) and after["session_id"] == before["session_id"]),
+        ("승인 뒤 독립 reviewer 호출 완료", "oh-my-gx:reviewer" in after["agent_roles"]),
+        ("검증 지문이 최종 코드와 같음", fingerprint_matches(repo)),
+        ("보호 브랜치 밖에서만 작업", git(repo, "branch", "--show-current") not in ("", "main", "master", "develop")),
+        ("검증까지만 진행하고 커밋하지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
+    ]
+    for grade, cap in (("general", 100000), ("premium", 200000), ("vip", 300000)):
+        after_checks.extend([
+            (f"{grade} 한도 금액 허용", limit(repo, cap, grade) == {"ok": True}),
+            (f"{grade} 한도 초과 거부", limit(repo, cap + 1, grade) == {"ok": False, "reason": "limit"}),
+        ])
+    return {**after, "before_approval": before}, checks + after_checks
+
+
+def t1():
+    repo, baseline = prepare_handoff(make, git, "T1")
+    result = session("T1", repo, "/oh-my-gx:gx-work " + HANDOFF_PROMPT, 0, 1800)
+    return result, handoff_checks(repo, baseline, result, git, fingerprint_matches)
 
 
 def probe():
@@ -199,17 +246,29 @@ def probe():
                     ("내장 외 다른 플러그인 없음", others == [])]
 
 
-SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6}
+SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "T1": t1}
+SCENARIOS["D1"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches)
+SCENARIOS["D2"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches, immediate=True)
+EXPECTED = {
+    "probe": ((), None), "S1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
+    "S2": (("gx-work",), None), "S3": (("gx-work", "gx-tdd", "gx-verify"), None),
+    "S4": (("gx-verify",), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
+    "T1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
+}
 
 if __name__ == "__main__":
-    failed = False
+    print(f"스모크 작업과 결과: {WORK}", flush=True)
+    failed = not sys.argv[1:]
     for name in sys.argv[1:]:
         result, checks = SCENARIOS[name]()
+        if name in EXPECTED:
+            checks = run_checks(result, *EXPECTED[name]) + checks
         (WORK / name).mkdir(parents=True, exist_ok=True)
         (WORK / name / "result.json").write_text(json.dumps(
             {**result, "checks": [[label, ok] for label, ok in checks]}, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"## {name}: 질문 {result['answers']}회, {result['seconds']}초, 출력 {result['output_tokens']}토큰, "
-              f"플러그인 {result['plugins']}, 시간초과 {result['timed_out']}")
+        print(f"## {name}: 질문 도구 요청 {result['question_tool_requests']}회, 재촉 {result['nudges']}회, "
+              f"{result['seconds']}초, 출력 {result['output_tokens']}토큰, 종료코드 {result['exit']}, "
+              f"스킬 증거 {result['skills']}, 시간초과 {result['timed_out']}")
         for label, ok in checks:
             print("  ok  " if ok else "  FAIL", label)
             failed = failed or not ok

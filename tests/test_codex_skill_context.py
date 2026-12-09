@@ -363,6 +363,7 @@ class ContextPlanSyncTests(unittest.TestCase):
         self.assertIn("요구사항마다 속할 도메인을 정한다", analysis)
         frames = document.split("#### C-3-2.", 1)[1].split("### C-4.", 1)[0]
         self.assertIn("**새 도메인**으로 정한 도메인마다", frames)
+        self.assertIn("기존·새 도메인 모두 [요구사항 문답]", frames)
         handoff = document.split("### C-5. 작업 계획", 1)[1]
         self.assertIn('`Read("modes/plan.md")`', handoff)
 

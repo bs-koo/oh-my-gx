@@ -4,14 +4,14 @@
 
 ### 호환성 변경
 
-- gx-work·gx-tdd·gx-verify·gx-commit·gx-pull-request를 다시 썼다. 진행 순서를 정해 두지 않고 목표, 지켜야 할 제약, 끝났다고 볼 기준만 둔다. 각 `SKILL.md`는 8KB 이하이며 gx-tdd의 단계 문서(`phases/`)와 실행 계약 참조 문서를 삭제했다. 개발 요청 하나에 읽는 지시문이 약 435KB(핵심 모드 기준 추정)에서 약 20KB로 줄었다.
-- 개발 진입 확인, 전체/핵심 모드, 실행 방법(session/subagents) 선택, 작은 작업의 계획 승인 질문을 없앴다. 한두 파일의 분명한 수정이 아니면 구현 전에 계획을 보여 주고 한 번 승인받는다. 그 밖에는 답에 따라 결과가 달라지거나 되돌리기 어려운 결정만 묻는다. `--core`·`--isolated`·`--phase`·`--handoff`·`--from-plan`은 더 쓰지 않는다(`--phase requirements`·`design`·`review`는 "계획만"·"설계만"·"리뷰만"으로 받는다).
+- 개발 흐름 다섯 스킬을 각각 8KB 이내로 유지한다. 업무 정책·공유 계약에 영향을 주면 현재 도메인 규칙과 팀의 결정 원문을 찾아 짧은 계획과 인수 테스트에 연결한다.
+- 개발 진입 확인, 전체/핵심 모드, 실행 방법(session/subagents) 선택을 없앴다. 작은 수정도 테스트나 구현을 고치기 전에 기대 동작·변경 범위·검증 방법을 담은 계획을 보여 준다. 분명하고 위험이 낮은 작은 수정은 별도 승인 없이 진행하고, 그 밖의 개발은 최종 계획을 한 번 승인받는다. `--core`·`--isolated`·`--phase`·`--handoff`·`--from-plan`은 더 쓰지 않는다(`--phase requirements`·`design`·`review`는 "계획만"·"설계만"·"리뷰만"으로 받는다).
 - 모델 프로파일(표준/에코) 선택을 없앴다. gx-setup의 질문, config의 `modelProfile`, 요청의 "에코로"·"표준으로"·`--eco`·`--standard`를 더 쓰지 않는다. 메인 작업은 세션 모델이, 서브에이전트는 역할에 정해진 모델이 한다. 이미 저장된 `modelProfile` 값은 지우지 않고 무시한다. `workflowDefaults`의 `mode`·`modelProfile`·`executionMethod`도 쓰지 않는다(`stopAt`만 쓴다). Codex 모델 계산 스크립트의 `--profile` 옵션은 남아 있지만 스킬이 넘기지 않는다.
 - 기본 종료점은 검증과 보고다. gx-work도 종료점을 묻지 않는다. 커밋·PR은 요청했거나 `workflowDefaults.stopAt`에 정했을 때만 한다.
-- state.md는 최소 필드만 쓴다(`pipeline`·`status`·`verify-status`·`verify-fingerprint`·`run-id`·`goal`·`stop-at`·`branch`·`base`·`work-id`·`current-step`). v3.x에서 시작한 작업은 목표와 계획을 읽어 이어가지만, 진행 중인 작업은 끝낸 뒤 업데이트하는 것을 권장한다.
+- state.md에는 실행 범위·종료점·현재 단계와 결정 위치를 적는다. Git 검증이 끝나면 대상과 전체 트리 값을 함께 남긴다. 이전 지문과 v3.x의 범위 종료 기록도 읽는다.
 - gx-tdd가 테스트 계획 helper(`gx-test-plan.py`)와 문서 대조 helper(`development.py`)를 기본으로 실행하지 않는다. 설정이 맞지 않을 때 나오던 "buildOnly required …" 확인 질문이 사라진다. 관련 테스트는 config `projectTypes`의 `focusedTest`·`test`·`buildOnly`를 직접 읽어 실행한다.
 - W가 없는 작업은 요구사항 원장과 작업 계획에 자동으로 등록하지 않는다. 요청하면 gx-context로 등록한다.
-- 독립 리뷰(reviewer)와 보안 감사(security-auditor), 테스트 무결성 점검은 더 이상 매번 거치는 단계가 아니다. 작업 크기를 보고 필요할 때 쓰며, "리뷰까지 해줘"처럼 요청하면 한다.
+- 모호하거나 위험한 설계는 design-critic이 먼저 비판하고 계획을 한 번 승인받는다. 영향이 큰 구현은 독립 리뷰어가 같은 결정·인수 기준으로 검토한다. 작은 수정은 직접 수행한다.
 - gx-tdd가 작업을 끝낼 때 하던 "아키텍처 맵 갱신" 제안을 없앴다. 필요하면 gx-visualize를 직접 요청한다.
 - gx-commit: 보호 브랜치에서는 묻지 않고 작업 브랜치를 만들어 커밋한다. 민감 파일 후보는 묻지 않고 기본으로 뺀다. 커밋 뒤 context 동기화 질문을 없앴다. gx-tdd 기록이 없는 단독 커밋은 커밋 전에 테스트·빌드를 실행하지 않고 보고에 "커밋 전 검증 안 함"이라고 적는다. `--skip-context-sync` 인자를 없앴다.
 - gx-pull-request: `--background`·`--extra-section` 인자를 없앴다. 대상 브랜치는 인자 → state.md의 `base` → `conventions.baseBranch` → 갈라져 나온 브랜치 순으로 정하고 가릴 수 없을 때만 묻는다. 이미 열린 PR이 있으면 새 커밋만 올린다. Google Chat 알림이 설정돼 있지 않으면 안내를 출력하지 않는다.
@@ -19,21 +19,22 @@
 
 ### Added
 
-- gx-verify에 앱 실행 확인을 넣었다. 로컬 환경에 따라 앱을 띄우는 데 오래 걸려 기본으로는 하지 않고, "실행해서 확인해줘"처럼 요청했을 때만 한다. 떠 있는 로컬 서버가 있으면 그대로 쓰고, Docker가 꺼져 있으면 켜지 않으며, 저장·삭제는 직접 만든 시험 데이터에만 한다. 요청하지 않았는데 실행 결과가 바뀌는 변경이면 보고에 "앱 실행 확인은 하지 않음"과 직접 볼 방법을 적는다.
+- gx-work·gx-context·gx-tdd에서 미정인 설계를 같은 문답 규칙으로 좁힌다. 실제 답이 여는 후속 선택을 확인하고 결과를 인수 기준에 반영한 계획을 승인받는다.
+- gx-verify는 요청 시 현재 작업의 빌드에서 앱을 확인한다. 저장·API·UI 변경은 확인한 사용자 경로와 미확인을 구분하고, 커밋·PR은 실제 전달할 코드와 검증 근거를 대조한다.
 - `gx-commit-index.py`에 `prepare`를 추가했다. 스테이징과 제외 확인을 한 번에 하고, 실패하면 스테이징을 원래대로 되돌리고, 되돌리기까지 실패하면 원래 index 사본을 남기고 위치를 알린다. 민감 파일 후보(`sensitiveFilePatterns`)는 `allowSensitive`에 없으면 뺀다.
-- 실제 모델 스모크(`tests/smoke/smoke.py`, `tests/smoke/smoke_commit.py`)를 추가했다. 작은 저장소에서 안전 동작 11가지를 파일과 git 상태로 판정한다(큰 요청에서 승인 전에 코드를 바꾸지 않는지 포함). Codex CLI용(`tests/smoke/smoke_codex.py`)은 그중 4가지를 확인한다.
-- 지시문이 다시 불어나지 않게 하는 장치를 두었다. 다섯 `SKILL.md`의 8KB 상한 테스트(`tests/test_gx_work_slim.py`)와, 같은 종류의 실패가 두 번 있어야 지시를 추가한다는 규칙(`gx-tdd/references/maintenance-notes.md`)이다.
+- 실제 모델 스모크에서 실행기의 시작·종료, 지정된 스킬 호출, 테스트 결과와 Git 상태를 확인한다. 승인 전후 두 차례의 대화와 팀원이 병합한 결정·경계값을 새 작업에서 사용하는 사례를 담았다.
+- 주요 스킬 다섯 개의 본문은 각각 8KB 이하로 유지한다. 명시적인 제품 요구와 재현된 동작 오류를 보완하고, 경험칙은 같은 종류의 실패가 반복될 때만 추가한다.
 
 ### Fixed
 
 - `gx-commit-index.py`: 이미 `git rm`으로 담긴 삭제 경로를 `paths`에 넣으면 pathspec 오류로 실패하던 문제를 고쳤다.
+- 선택 커밋 성공 후에도 범위 밖의 스테이징을 복원한다. 철회된 실행은 이전 질문을 이유로 다시 시작하지 않는다.
 
 ### 확인하지 못한 것
 
 - 실제 GitHub PR 생성, Google Chat 알림, 실제 프로젝트에서의 앱 실행 확인(요청 시)은 실행하지 않았다.
 - Codex는 CLI 0.172.0에서 네 시나리오(버그 수정, 계획만, 민감 파일이 섞인 커밋, 검증 실패 시 커밋 보류)만 실행해 통과했다(`tests/codex-smoke.md`). 훅, 질문 도구, 역할 위임, PR 생성, `workspace-write` 샌드박스는 Codex에서 확인하지 못했다.
 - v3.3.0과 같은 조건에서 나란히 비교하지 않았다. 스모크는 아주 작은 저장소에서 시나리오마다 한 번씩 실행했다.
-- `test_codex_*`는 로컬에서 실행하지 않고 읽어서 정리했다. PR의 CI로 확인한다.
 
 ## v3.3.0 (2026-11-20) — 구현 후 엣지케이스 조사
 

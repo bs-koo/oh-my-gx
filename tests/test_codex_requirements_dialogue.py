@@ -117,8 +117,6 @@ class RequirementsDialoguePendingTests(unittest.TestCase):
         decisions = (self.directory / "decisions.md").read_bytes()
         invalid = [{"request_id": "ack"},
                    {"question_set_id": pending["question_set_id"], "answers": {
-                       "cancel_policy": {"answers": ["적용"]}}},
-                   {"question_set_id": pending["question_set_id"], "answers": {
                        "cancel_policy": {"answers": ["적용"]},
                        "pending_policy": {"answers": []}}}]
         for value in invalid:
@@ -127,6 +125,13 @@ class RequirementsDialoguePendingTests(unittest.TestCase):
             self.assertEqual((self.directory / gate.PENDING).read_bytes(), before)
             self.assertEqual((self.directory / "decisions.md").read_bytes(), decisions)
             self.assertEqual(self.run_gate("status")[1], 2)
+        result, code = self.run_gate("answer", {"question_set_id": pending["question_set_id"],
+                                               "answers": {"cancel_policy": {"answers": ["적용"]}}})
+        self.assertEqual((result["status"], code), ("pending", 2))
+        resumed = self.run_gate("status")[0]
+        self.assertEqual(resumed["partial_answers"], {"cancel_policy": {"answers": ["적용"]}})
+        self.assertEqual([q["id"] for q in resumed["questions"]], ["pending_policy"])
+        self.assertEqual((self.directory / "decisions.md").read_bytes(), decisions)
         self.assertEqual(self.state.read_bytes(), self.original_state)
 
     def test_approval_cannot_replace_an_unanswered_followup(self):

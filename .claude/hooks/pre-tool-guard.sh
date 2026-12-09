@@ -59,6 +59,19 @@ if [ -z "$CMD" ]; then
 fi
 [ -n "$CMD" ] || CMD="$INPUT"
 
+# gx-commit hands Git a message file in a single command, without paths or -a.
+INDEX_COMMIT=0
+if [[ "$CMD" =~ ^[[:blank:]]*git[[:blank:]]+commit[[:blank:]]+-F[[:blank:]]+(.+)$ ]]; then
+  MESSAGE_ARG="${BASH_REMATCH[1]}"
+  BARE_PATH='^[a-zA-Z0-9._:/-]+[[:blank:]]*$'
+  SINGLE_PATH="^'[^']+'[[:blank:]]*$"
+  DOUBLE_PATH='^"[^"$`\\]+"[[:blank:]]*$'
+  if [[ "$MESSAGE_ARG" != *$'\n'* && "$MESSAGE_ARG" != *$'\r'* ]] &&
+     [[ "$MESSAGE_ARG" =~ $BARE_PATH || "$MESSAGE_ARG" =~ $SINGLE_PATH || "$MESSAGE_ARG" =~ $DOUBLE_PATH ]]; then
+    INDEX_COMMIT=1
+  fi
+fi
+
 # 코드 지문 계산 — verify 통과 시점의 코드와 지금 커밋하려는 코드가 같은지 대조하는 값.
 # HEAD 커밋 + 워킹트리 전체의 트리 해시를 이어붙여 미커밋 수정·신규 파일까지 포착한다.
 #
@@ -93,11 +106,27 @@ compute_fingerprint() {
 STALE_FP=0
 RETIRED_PIPELINE=0
 FP_DUPLICATE=0
+state_values() {
+  sed -n "s/^$1:[[:blank:]]*//p" "$STATE_FILE" | sed -E 's/[[:blank:]]+#.*$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'
+}
+
+hook_python() {
+  for candidate in python3 python; do
+    if "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' </dev/null >/dev/null 2>&1; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
 verify_gate_open() {
   STATE_FILE="$1"
   GATE_REPO="${2:-.}"
   STALE_FP=0
   RETIRED_PIPELINE=0
+  SCOPE_CLOSED=0
+  MIGRATION_REQUIRED=0
   FP_DUPLICATE=0
   # 잠금만 남은 실행도 새 커밋으로 진행시키지 않는다. 상태 파일 부재·완료 여부와 독립이다.
   if [ -e "${STATE_FILE%/*}/ralph.lock" ]; then
@@ -105,25 +134,96 @@ verify_gate_open() {
     return 0
   fi
   [ -f "$STATE_FILE" ] || return 1
-  grep -qE "pipeline: (gx-tdd|gx-ralph)" "$STATE_FILE" 2>/dev/null || return 1
-  # 부분 문자열 매칭 유지(^앵커 금지): state.md 표기(들여쓰기·리스트)가 기계 보증되지 않아
-  # 앵커가 빗나가면 게이트가 조용히 꺼진다.
-  grep -q "status: in_progress" "$STATE_FILE" 2>/dev/null || return 1
+  PIPELINES=$(state_values pipeline)
+  STATUSES=$(state_values status)
+  PIPELINE_COUNT=$(grep -cE '^pipeline:' "$STATE_FILE" || true)
+  STATUS_COUNT=$(grep -cE '^status:' "$STATE_FILE" || true)
+  LEGACY_PHASE=0
+  if ! printf '%s\n' "$PIPELINES" | grep -qxE 'gx-tdd|gx-dev|gx-ralph'; then
+    PHASE=$(sed -n 's/^phase:[[:space:]]*//p' "$STATE_FILE" | tr -d " \t\r\"'")
+    if [ "$PIPELINE_COUNT" -eq 0 ] && printf '%s\n' "$PHASE" |
+         grep -qxE 'setup|requirements|design|implement|review|complete'; then
+      LEGACY_PHASE=1
+    else
+      return 1
+    fi
+  fi
+  if [ "$PIPELINE_COUNT" -gt 1 ] || [ "$STATUS_COUNT" -gt 1 ] ||
+     ! printf '%s\n' "$STATUSES" | grep -qxE 'in_progress|completed|cancelled'; then
+    MIGRATION_REQUIRED=1
+    return 0
+  fi
+  if [ "${3:-git}" = git ] && [ -n "${CURRENT_BRANCH:-}" ]; then
+    OWNER=$(state_values branch)
+    if [ -n "$OWNER" ] && [ "$OWNER" != "$CURRENT_BRANCH" ]; then
+      MIGRATION_REQUIRED=1
+      return 0
+    fi
+    if [ -z "$OWNER" ] && [[ "${CURRENT_BRANCH//\//-}" == *-* ]]; then
+      while IFS= read -r other; do
+        if [ "$other" != "$CURRENT_BRANCH" ] && [ "${other//\//-}" = "${CURRENT_BRANCH//\//-}" ]; then
+          MIGRATION_REQUIRED=1
+          return 0
+        fi
+      done < <(git -C "$GATE_REPO" for-each-ref '--format=%(refname:lstrip=2)' refs/heads)
+    fi
+  fi
+  if { [ "$PIPELINES" = gx-dev ] || [ "$LEGACY_PHASE" -eq 1 ]; } &&
+     [ "$STATUSES" = in_progress ]; then
+    MIGRATION_REQUIRED=1
+    return 0
+  fi
+  printf '%s\n' "$PIPELINES" | grep -qxE 'gx-tdd|gx-ralph' || return 1
+  if grep -qE '^[[:space:]]*(scope-status:[[:space:]]*"?closed"?|current-step:[[:space:]]*"?범위 종료 확인"?)[[:space:]]*$' "$STATE_FILE"; then
+    SCOPE_CLOSED=1
+    return 0
+  fi
+  if [ "$STATUSES" != in_progress ] && ! { [ "${3:-git}" = svn ] && [ "$STATUSES" = completed ]; }; then
+    return 1
+  fi
   # 제거된 실행기의 passed 표시는 새 커밋 권한이 아니다. 기록을 보존한 뒤 명시적으로 전환한다.
-  if grep -qE 'pipeline: gx-ralph' "$STATE_FILE" 2>/dev/null || grep -qiE '^[[:space:]]*flags:.*ralph' "$STATE_FILE" 2>/dev/null; then
+  if [ "$PIPELINES" = gx-ralph ] ||
+     grep -qiE '^flags:.*ralph|^[[:space:]]*-+[[:space:]]+--ralph([[:space:]]|$)' "$STATE_FILE" 2>/dev/null; then
     RETIRED_PIPELINE=1
     return 0
   fi
   # verify-status만은 줄 시작 앵커(들여쓰기 허용)를 쓴다 — execution-log의 자유 텍스트
   # `result: "... verify-status: passed ..."`가 부분 문자열로 매칭되면 게이트가 조용히 꺼진다.
   if grep -qE '^[[:space:]]*verify-status:[[:space:]]*passed' "$STATE_FILE" 2>/dev/null; then
+    if [ "${3:-git}" = svn ]; then
+      RECORDED=$(state_values verify-fingerprint)
+      CURRENT_FP=""
+      if [[ "$RECORDED" =~ ^svn-sha256:[0-9a-f]{64}$ ]] && [ -n "${TARGET_PYTHON:-}" ]; then
+        CURRENT_FP=$("$TARGET_PYTHON" "$HOOK_ROOT/../../scripts/gx-svn-fingerprint.py" --cwd "$GATE_REPO" 2>/dev/null) || CURRENT_FP=""
+        [ "$CURRENT_FP" = "$RECORDED" ] && return 1
+      fi
+      STALE_FP=1
+      return 0
+    fi
     # 기록 양식이 `verify-fingerprint: ""`라 실제 세션은 값을 따옴표로 감싼다 — 따옴표·공백·CR을 벗긴 값으로 대조한다.
     # 키가 여러 번 나오면(빈 양식 줄 + 실제 기록) 비어 있지 않은 마지막 값을 쓰고, 서로 다른 값이 있으면 사유에 알린다.
     FP_VALUES=$(sed -n 's/^[[:space:]]*verify-fingerprint:[[:space:]]*//p' "$STATE_FILE" 2>/dev/null | tr -d " \t\r\"'" | grep -v '^$')
     RECORDED=$(printf '%s\n' "$FP_VALUES" | tail -1)
     [ "$(printf '%s\n' "$FP_VALUES" | sort -u | grep -c .)" -gt 1 ] && FP_DUPLICATE=1
     # 지문이 없는(빈 값 포함) 구 세션은 기존 판정을 유지한다 (하위 호환 — passed면 게이트 닫힘)
+    if [ "$INDEX_COMMIT" -eq 1 ]; then
+      INDEX_CHECK=""
+      if [ -n "${TARGET_PYTHON:-}" ]; then
+        INDEX_CHECK=$("$TARGET_PYTHON" "$HOOK_ROOT/../../scripts/gx-verify-target.py" --cwd "$GATE_REPO" check --target index 2>/dev/null) || INDEX_CHECK=""
+      fi
+      if printf '%s' "$INDEX_CHECK" | grep -qE '"gate":[[:space:]]*"passed"'; then
+        return 1
+      fi
+      CURRENT_FP="스테이징 대상"
+      STALE_FP=1
+      return 0
+    fi
     [ -n "$RECORDED" ] || return 1
+    if grep -qE '^[[:space:]]*verify-target:[[:space:]]*"?index"?[[:space:]]*$' "$STATE_FILE"; then
+      CURRENT_FP="스테이징 전용 검증"
+      STALE_FP=1
+      return 0
+    fi
     # 대조는 트리 성분(콜론 뒤)만 — HEAD 성분은 기록·추적용이다. verify 통과 후
     # phase-complete가 커밋하면 HEAD는 전진하지만 트리가 같으면 검증된 코드가 그대로
     # 커밋된 것이므로 일치로 판정한다 (커밋 → PR 정상 경로의 상시 오경고 방지).
@@ -144,7 +244,14 @@ risk_token_valid() {
   [ -f "$1" ] || return 1
   TOKEN_TREE=$(sed -n 's/^[[:space:]]*tree:[[:space:]]*//p' "$1" 2>/dev/null | tr -d " \t\r\"'" | grep -v '^$' | tail -1)
   [ -n "$TOKEN_TREE" ] || return 1
-  TOKEN_FP=$(compute_fingerprint "$2")
+  TOKEN_TARGET=$(sed -n 's/^[[:space:]]*target:[[:space:]]*//p' "$1" 2>/dev/null | tail -1 | tr -d '\r')
+  if [ "$INDEX_COMMIT" -eq 1 ]; then
+    [ "$TOKEN_TARGET" = index ] && [ -n "${TARGET_PYTHON:-}" ] || return 1
+    TOKEN_FP=$("$TARGET_PYTHON" "$HOOK_ROOT/../../scripts/codex-fingerprint.py" --cwd "$2" --target index 2>/dev/null) || return 1
+  else
+    [ "$TOKEN_TARGET" != index ] || return 1
+    TOKEN_FP=$(compute_fingerprint "$2")
+  fi
   [ "${TOKEN_FP##*:}" != "notree" ] && [ "$TOKEN_TREE" = "${TOKEN_FP##*:}" ]
 }
 
@@ -189,13 +296,7 @@ case "$CMD" in
     HOOK_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
     # python3 → python 순서로 실제 실행해 3.10 이상을 고른다. Windows의 python3는 Store 별칭이거나
     # 3.10 미만일 수 있어 첫 이름만 보면 모든 커밋이 막힌다(capture-decision.sh와 같은 방식).
-    TARGET_PYTHON=""
-    for candidate in python3 python; do
-      if "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' </dev/null >/dev/null 2>&1; then
-        TARGET_PYTHON=$candidate
-        break
-      fi
-    done
+    TARGET_PYTHON=$(hook_python) || TARGET_PYTHON=""
     if [ -n "$TARGET_PYTHON" ]; then
       if ! GIT_TARGETS=$(printf '%s' "$INPUT" | "$TARGET_PYTHON" "$HOOK_ROOT/../../scripts/gx-git-target.py"); then
         # helper는 판정하지 못한 원인 한 줄을 stdout에 남긴다. JSON 문자열이 깨지지 않게 제어문자·따옴표·백슬래시를 바꾼다.
@@ -278,7 +379,13 @@ EOF
       fi
       if [ -n "$GATE_FILE" ] && verify_gate_open "$GATE_FILE" "$GIT_ROOT"; then
         GATE_DECISION="ask"
-        if [ "$RETIRED_PIPELINE" -eq 1 ]; then
+        if [ "$MIGRATION_REQUIRED" -eq 1 ]; then
+          GATE_DECISION="deny"
+          GATE_REASON="이전 개발 작업 기록입니다 (${GATE_LABEL}). 재개 범위를 정한 뒤 전환하세요."
+        elif [ "$SCOPE_CLOSED" -eq 1 ]; then
+          GATE_DECISION="deny"
+          GATE_REASON="범위가 종료된 작업입니다 (${GATE_LABEL}). 새 범위를 승인받기 전에는 이어서 커밋할 수 없습니다."
+        elif [ "$RETIRED_PIPELINE" -eq 1 ]; then
           GATE_DECISION="deny"
           GATE_REASON="Ralph 지원이 중단된 실행 기록입니다 (${GATE_LABEL}). 기존 기록과 잠금을 보존하고 실행 종료를 확인한 뒤 명시적으로 TDD 전환 범위를 정하세요."
         elif [ "$STALE_FP" -eq 1 ]; then
@@ -351,9 +458,9 @@ case "$CMD" in
         break
       done
     fi
-    # svn은 git 지문을 계산할 수 없어 대조가 성립하지 않는다 — GATE_REPO를 넘기지 않으면
-    # compute_fingerprint가 nohead:notree를 내 불일치(재검증 권고)로 판정되며 보수적이라 안전하다.
-    if verify_gate_open "$SVN_GATE_FILE"; then
+    HOOK_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+    TARGET_PYTHON=$(hook_python) || TARGET_PYTHON=""
+    if verify_gate_open "$SVN_GATE_FILE" "$WC_ROOT" svn; then
       if [ "$RETIRED_PIPELINE" -eq 1 ]; then
         SVN_REASON="$SVN_REASON 제거된 Ralph 실행 기록입니다. 기록을 보존하고 명시적으로 TDD 전환 범위를 정하세요."
       elif [ "$STALE_FP" -eq 1 ]; then

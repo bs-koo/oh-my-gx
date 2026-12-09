@@ -17,8 +17,8 @@ Part 1의 `spec_verdict`를 확정하기 전에 Part 2 판정을 내지 않습�
 
 ## 입력
 
-- **PRD**: AC 목록 (Given-When-Then) — Part 1의 기준
-- **설계서**: 변경 범위 섹션
+- **현재 승인 계획 또는 PRD**: AC별 기대 결과와 관련 팀 결정의 적용 범위·원문 — Part 1의 기준
+- **설계 범위**: 계획에 기록한 변경과 직접 소비자. 별도 설계서가 있으면 해당 절을 사용한다.
 - **diff 파일 경로**: 변경사항 (직접 Read)
 - **코드 맵** / **프로젝트 컨벤션**
 - **테스트 품질 기준 파일 경로** (testing-anti-patterns.md·frontend-testing.md — Part 2에서 사용)

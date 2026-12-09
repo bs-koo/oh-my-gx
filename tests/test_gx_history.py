@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -68,6 +69,18 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(match["decision_time"], "unknown")
         self.assertEqual(match["source_sha256"], hashlib.sha256(original.encode()).hexdigest())
         self.assertNotIn("not-returned@", json.dumps(value))
+
+    def test_explicit_project_root_works_with_split_repository_ownership(self):
+        self.write(".dev/work/decisions.md", "팀 한도 결정")
+        self.commit()
+        env = {**os.environ, "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+               "GIT_CONFIG_NOSYSTEM": "1"}
+        untrusted = subprocess.run(["git", "-C", str(self.root), "rev-parse", "HEAD"], env=env, capture_output=True)
+        self.assertNotEqual(untrusted.returncode, 0)
+        scoped = subprocess.run([sys.executable, str(SCRIPT), "search", "--project-root", str(self.root),
+                                 "--term", "한도 결정"], env=env, capture_output=True, check=True)
+        result = json.loads(scoped.stdout)
+        self.assertEqual(result["matches"][0]["path"], ".dev/work/decisions.md")
 
     def test_multiple_decisions_remain_candidates_without_choosing_winner(self):
         self.write(".dev/feat-a/decisions.md", "# 결정\n\n## 18:40\n질문: 재시도 정책\n답변: 자동 허용\n\n\n## 19:15\n질문: 재시도 정책\n답변: 수동 허용\n")
