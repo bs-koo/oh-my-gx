@@ -19,6 +19,14 @@ PATH_CHARS = 4096
 EXCLUDED = re.compile(r"^(?:reports?|logs?|evidences?|visuals?|architecture|backups?|salvage)(?:$|[-_. ])", re.I)
 DOCUMENT = re.compile(r"(?:^|[-_. ])(?:prd|design|decisions?|trust[-_]ledger|plan|brief|ac)(?:$|[-_. \d])", re.I)
 PRIORITY = ("decision", "design", "prd", "trust", "plan", "brief", "ac")
+STATE_DECISION = (
+    r"(?:(?:사용자|팀|작업|확정(?:된)?)\s+)?(?:의사\s*)?결정(?:\s+기록|\s+사항|\s+내용|한 내용)?"
+    r"|(?:(?:user|team)\s+)?decisions?(?:\s+record)?"
+)
+DECISION_HEADING = re.compile(rf"^(?:{STATE_DECISION})(?=$|[\s:：.(\[])", re.I)
+DECISION_LINE = re.compile(rf"^\s*(?:[-*]\s+)?\**(?:{STATE_DECISION})\**\s*[:：]", re.I)
+MARKDOWN_HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+)")
+MARKDOWN_FENCE = re.compile(r"^ {0,3}(" + chr(96) + r"{3,}|~{3,})(.*)$")
 
 
 class HistoryError(ValueError):
@@ -29,7 +37,8 @@ def git(root, *args, input_bytes=None):
     """고정 인자 배열을 사용하며 optional index 갱신도 하지 않는다."""
     try:
         result = subprocess.run(
-            ["git", "--no-optional-locks", "--no-lazy-fetch", "--no-replace-objects", "--literal-pathspecs", "-C", str(root), *args],
+            ["git", "-c", f"safe.directory={root.as_posix()}", "--no-optional-locks", "--no-lazy-fetch",
+             "--no-replace-objects", "--literal-pathspecs", "-C", str(root), *args],
             input=input_bytes, capture_output=True, shell=False, timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -169,7 +178,29 @@ def working_comparison(root, path, source_sha256, source_size, max_bytes):
         return result(None, "unknown", "unreadable_working_path")
 
 
-def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="HEAD"):
+def state_decision_hits(lines, terms):
+    in_decision = False
+    fence = ""
+    hits = []
+    for index, line in enumerate(lines):
+        edge = MARKDOWN_FENCE.match(line)
+        if fence:
+            if edge and edge[1].startswith(fence) and not edge[2].strip():
+                fence = ""
+            continue
+        if edge:
+            fence = edge[1]
+            continue
+        heading = MARKDOWN_HEADING.match(line)
+        if heading:
+            in_decision = bool(DECISION_HEADING.match(heading[1]))
+            continue
+        if (in_decision or DECISION_LINE.match(line)) and any(term in line.casefold() for term in terms):
+            hits.append(index)
+    return hits
+
+
+def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="HEAD", state_path=None):
     root = Path(project_root).resolve()
     if not root.is_dir():
         raise HistoryError("프로젝트 디렉터리가 존재하지 않습니다")
@@ -181,6 +212,14 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         raise HistoryError("1..12개의 비어 있지 않은 검색어가 필요합니다 (검색어당 최대 256자)")
     if not ref or len(ref) > 1024 or ref.startswith("-") or any(char in ref for char in "\0\r\n"):
         raise HistoryError("유효하지 않은 Git ref입니다")
+    if state_path is not None:
+        parsed = PurePosixPath(state_path)
+        parts = parsed.parts
+        if (len(state_path) > PATH_CHARS or any(char in state_path for char in "\\:\0\r\n")
+                or len(parts) != 3 or parts[0] != ".dev" or parts[-1] != "state.md"
+                or parsed.as_posix() != state_path or parts[1] == ".." or EXCLUDED.match(parts[1].lstrip("._"))):
+            raise HistoryError("--state-path에는 위치를 확인한 .dev/<작업>/state.md 하나를 넘기세요")
+        max_files = 1
     top = Path(git(root, "rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve()
     if top != root:
         raise HistoryError("--project-root는 Git 저장소 최상위 디렉터리여야 합니다")
@@ -189,8 +228,9 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         raise HistoryError("Git ref를 단일 커밋으로 고정할 수 없습니다")
     terms = list(dict.fromkeys(term.strip() for term in terms))
     folded = [term.casefold() for term in terms]
-    tree = parse_tree(git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--", ".dev"))
-    candidates = [item for item in tree if eligible(item["path"])]
+    tree = parse_tree(git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--", state_path or ".dev"))
+    candidates = [item for item in tree
+                  if (item["path"] == state_path if state_path is not None else eligible(item["path"]))]
     candidates.sort(key=lambda item: (not any(term in item["path"].casefold() for term in folded),
                                       document_priority(item["path"]), item["path"]))
     skipped = {"unsupported_path": 0, "non_regular": 0, "oversize": 0,
@@ -224,8 +264,9 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         lines = content.replace("\r\n", "\n").split("\n")
         if lines[-1] == "":
             lines.pop()
-        hits = [index for index, value in enumerate(lines) if any(term in value.casefold() for term in folded)]
-        path_match = any(term in item["path"].casefold() for term in folded)
+        hits = (state_decision_hits(lines, folded) if state_path is not None else
+                [index for index, value in enumerate(lines) if any(term in value.casefold() for term in folded)])
+        path_match = state_path is None and any(term in item["path"].casefold() for term in folded)
         if not hits and path_match and lines:
             hits = [0]
         digest = hashlib.sha256(body).hexdigest()
@@ -239,8 +280,15 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
             if index < len(group["hits"]) and len(matches) < limit:
                 line = group["hits"][index]
                 lines = group["lines"]
-                matches.append({"path": group["path"], **excerpt(lines, line, folded), "source_sha256": group["digest"],
-                                "match_type": "content" if any(term in lines[line].casefold() for term in folded) else "path",
+                if state_path is None:
+                    snippet = excerpt(lines, line, folded)
+                    match_type = "content" if any(term in lines[line].casefold() for term in folded) else "path"
+                else:
+                    snippet = {**excerpt([lines[line]], 0, folded),
+                               "line": line + 1, "line_start": line + 1, "line_end": line + 1}
+                    match_type = "historical_decision_note"
+                matches.append({"path": group["path"], **snippet, "source_sha256": group["digest"],
+                                "match_type": match_type,
                                 "decision_maker": "unknown", "decision_time": "unknown", "approval": "unknown",
                                 "current_validity": "unknown", "conflict": "unknown"})
     sizes = {group["path"]: group["size"] for group in groups}
@@ -249,11 +297,12 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         match["record_contributor"] = contributor(root, revision, match["path"], match["line"])
         path = match["path"]
         if path not in comparisons:
-            comparisons[path] = working_comparison(root, path, match["source_sha256"], sizes[path], max_bytes)
+            comparisons[path] = (working_comparison(root, path, match["source_sha256"], sizes[path], max_bytes)
+                                 if state_path is None else (None, {"status": "not_read_for_state_snapshot"}))
         match["working_tree_differs_from_source"], match["working_tree_comparison"] = comparisons[path]
     limited = total_matches > limit or any(skipped.values())
     return {"status": "ok", "source": {"vcs": "git", "requested_ref": ref, "revision": revision,
-            "content": "committed .dev snapshot only"},
+            "content": "committed .dev snapshot only", **({"state_path": state_path} if state_path else {})},
             "scope": {"terms": terms, "match_operator": "any literal (case insensitive)",
                       "tracked_dev_entries": len(tree), "eligible_files": len(candidates), "scanned_files": text_files,
                       "read_bytes": total_bytes, "matched_lines": total_matches, "returned_matches": len(matches),
@@ -283,9 +332,10 @@ def main():
     command.add_argument("--max-files", type=int, default=200)
     command.add_argument("--max-bytes", type=int, default=131072)
     command.add_argument("--ref", default="HEAD")
+    command.add_argument("--state-path", help="결정 기록 폴백으로 조회할 .dev/<작업>/state.md 하나")
     args = parser.parse_args()
     try:
-        result = search(args.project_root, args.term, args.limit, args.max_files, args.max_bytes, args.ref)
+        result = search(args.project_root, args.term, args.limit, args.max_files, args.max_bytes, args.ref, args.state_path)
     except (HistoryError, OSError, UnicodeError) as error:
         print(json.dumps({"status": "error", "error": str(error), "matches": None}, ensure_ascii=False))
         return 2

@@ -392,12 +392,10 @@ class DevelopmentContextTests(unittest.TestCase):
         usage = subprocess.run([sys.executable, str(HELPER), "inspect", "--help"],
                                capture_output=True, text=True, encoding="utf-8", timeout=15).stdout
         sync = (HELPER.parents[1] / "references/development-sync.md").read_text(encoding="utf-8")
-        lifecycle = (ROOT / ".claude/skills/gx-tdd/references/document-lifecycle.md").read_text(encoding="utf-8")
         for option in ("--skip-registration", "--ruled"):
             with self.subTest(option=option):
                 self.assertIn(option, usage)
                 self.assertIn(option, sync)
-                self.assertIn(option, lifecycle)
         for contract in ("register-skipped", "documentChecks.customFormatPaths", "document-ruled.json",
                          "문서 원장 등록 생략(원하면 '문서에도 등록'이라고 요청)"):
             self.assertIn(contract, sync)

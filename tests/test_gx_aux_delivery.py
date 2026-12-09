@@ -112,7 +112,8 @@ class CommitIndexTests(DeliveryFixture):
             return result
 
         error = None
-        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(module, 'git', side_effect=interleave):
+        # Windows에서 프로세스 환경을 비웠다 복원하면 빈 Git 설정값이 삭제된다.
+        with mock.patch.object(os, 'environ', self.env), mock.patch.object(module, 'git', side_effect=interleave):
             try:
                 module.run({'action': 'stage', 'cwd': str(self.root), 'snapshot': snap,
                             'paths': ['app.txt'], 'excludes': []})
@@ -211,7 +212,7 @@ class CommitIndexTests(DeliveryFixture):
                  ('local', ['.dev/plan.md', 'app.txt'],
                   ['.dev/f3a9-run/handoff.json', '.dev/feat-a/run.log', '.dev/feat-a/state.md']))
         for mode, expected, local in cases:
-            with self.subTest(mode=mode), mock.patch.dict(os.environ, self.env, clear=True), \
+            with self.subTest(mode=mode), mock.patch.object(os, 'environ', self.env), \
                     mock.patch.object(module, 'LARGE_DEV_FILE', 16):
                 snap = module.run({'action': 'snapshot', 'cwd': str(self.root)})['snapshot']
                 result = module.run({'action': 'stage', 'cwd': str(self.root), 'snapshot': snap, 'paths': None,

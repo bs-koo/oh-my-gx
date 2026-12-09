@@ -28,18 +28,13 @@
 
 커밋/PR 스킬 라우팅 규칙은 `.claude/rules/skill-routing.md`를 따른다.
 
-gx-tdd verify 게이트 미통과 상태의 `git commit`은 PreToolUse 훅(`pre-tool-guard.sh` G3)이 감지하여 사용자 확인(ask)을 요구한다(Claude Code의 bypassPermissions 모드, gx-commit이 받은 위험 수용 토큰과 트리가 같은 커밋, 미해결 충돌 경로가 없는 진행 중인 베이스 병합 커밋은 확인 창 없이 진행하고 Claude에게 알리고 기록하라는 문맥을 남긴다. bypass에서는 서브에이전트 커밋도 문맥 경고만 남는다. auto·dontAsk 모드는 ask를 유지한다(dontAsk는 사실상 차단). Codex는 모드·토큰과 무관하게 차단한다) — 라우팅·스킬 층과 무관하게 항상 동작하는 최종 방어선이다.
+gx-tdd의 커밋·PR 검증은 대상 인덱스와 푸시할 HEAD를 각각 확인한다. 신뢰된 PreToolUse 훅(`pre-tool-guard.sh` G3)도 직접 `git commit` 시도를 검사한다. Claude Code의 위험 수용과 모드 예외는 gx-commit과 훅의 규약을 따르며, Codex에서는 사용자 확인만으로 검증 미통과를 우회하지 않는다. 훅이 실제로 실행됐는지는 설치·신뢰 상태로 확인한다.
 
-### 최신 상태 유지
+### 작업 상태와 최신 기준 확인
 
-**매 요청 시작 전** 아래를 순서대로 실행하세요:
+`gx-work`의 읽기 전용 상태 확인으로 현재 브랜치·진행 작업·미커밋 변경을 확인한다. 계획·조사·상태 조회에서는 checkout, pull, rebase, stash를 실행하지 않는다.
 
-1. `git branch --show-current`로 현재 브랜치 확인
-2. **main이 아닌 브랜치에 있다면**:
-   - `GH_HOST=github.com gh pr view --json state,mergedAt`로 해당 브랜치의 PR 상태를 확인
-   - PR이 merged 상태일 때만 `git checkout main && git pull` 로 복귀
-   - PR이 open이거나 PR이 없으면 **브랜치를 유지** — 임의로 main으로 돌아가지 마세요
-3. **main 브랜치에 있다면**: uncommitted 변경이 없으면 `git pull --rebase --autostash` 실행
+베이스를 갱신하거나 브랜치를 옮겨야 하면 현재 작업의 기록과 사용자 범위를 먼저 확인한다. PR이 병합됐어도 기존 브랜치에 이어진 작업이나 미커밋 변경이 있는지 확인한다. W의 관련 원격 브랜치와 공유 여부는 [팀 작업](../skills/gx-work/references/team-work.md)을 따른다.
 
 **제거된 실행 기록**: `.dev/{branch-slug}/state.md`가 `pipeline: gx-ralph`·`status: in_progress`이거나 활성 flags에 Ralph가 있거나 `ralph.lock`이 남아 있으면 최신 상태 유지 절차 전에 읽기 전용으로 중단한다. 브랜치 복귀·pull·rebase·커밋이나 러너 재실행을 하지 않고 기록을 보존한다. 실행 종료를 확인한 뒤 사용자가 명시한 새 TDD 범위로 전환한다. 완료된 과거 기록을 새 실행의 승인으로 쓰지 않는다.
 
@@ -55,8 +50,8 @@ SVN은 브랜치 없이 trunk에서 직접 작업한다. 별도 브랜치 생성
 
 SVN에서는 `/gx-commit`, `/gx-pull-request` 스킬을 지원하지 않는다. 사용자가 터미널에서 `svn commit`을 직접 실행하도록 안내한다 (PreToolUse 훅이 Claude의 `svn commit` 실행을 차단하므로 대신 실행하지 않는다).
 
-단, gx-tdd 파이프라인 진행 중이면(`.dev/.active`가 가리키는 `.dev/{slug}/state.md` — 포인터 부재 시 `.dev/trunk/state.md` — 가 `pipeline: gx-tdd`·`status: in_progress`이고 `verify-status`가 `passed`가 아님) `svn commit` 전에 verify 게이트(`oh-my-gx:gx-verify`) 통과를 먼저 확인한다 — SVN은 스킬 층 재확인 게이트가 없어 이 확인이 핵심 방어다. (PreToolUse 훅이 Claude의 `svn commit` 시도를 차단하고 verify 미통과 시 경고를 덧붙이지만, 사용자가 터미널에서 직접 실행하는 커밋에는 개입하지 못한다.)
+`.dev/.active`의 작업 기록(없으면 `.dev/trunk/state.md`)이 `pipeline: gx-tdd`이면서 `status: in_progress` 또는 `status: completed`이면, 수동 커밋을 안내하기 직전에 [SVN 검증 지문](../skills/gx-verify/references/targets.md)을 다시 계산한다. `verify-status: passed`와 기록된 지문이 현재 작업본에 일치할 때 안내하고, 값이 바뀌거나 비교할 수 없으면 재검증한다. 사용자 터미널의 직접 커밋은 훅의 적용 범위 밖이다.
 
 ### 최신 상태 유지
 
-**매 요청 시작 전** `svn update`를 실행하여 최신 상태를 동기화하세요.
+읽기 전용 요청에서는 `svn info`·`svn status`로 확인한다. 최신 기준으로 갱신해야 하는 작업에서는 미커밋 변경과 작업 범위를 확인하고 허용된 경우에만 `svn update`를 실행한다.

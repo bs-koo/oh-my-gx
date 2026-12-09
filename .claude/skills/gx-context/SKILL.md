@@ -29,7 +29,7 @@ allowed-tools:
 Codex에서는 먼저 `Read("../gx-work/references/codex-runtime.md")`로 공통 실행 규약을 읽고, 이 스킬의 절차·게이트를 유지한다. 상대경로는 이 SKILL.md 위치 기준이다.
 Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Content -Encoding UTF8`.
 
-- `AskUserQuestion` → 공통 codex-runtime의 질문 대기 계약으로 옮긴다. 실제 모드·용도가 허용하는 `request_user_input`·`request_user_input_async` 또는 자연어를 사용한다. 필수 질문은 pending 상태를 저장하고 실제 답변·결정 기록 전 다음 단계로 넘어가지 않는다. async 반환은 답변이 아니며 본문·선택지를 표시한다.
+- `AskUserQuestion` → 공통 codex-runtime의 질문 대기 계약으로 옮긴다. 실제 모드·용도가 허용하는 `request_user_input`·`request_user_input_async` 또는 자연어를 사용한다. 필수 질문은 쓰기가 허용되면 pending 상태를 저장하고, 문답만 요청했다면 대화에서 기다린다. 실제 답변·결정 기록 후 다음 단계로 넘어간다. async 반환은 답변이 아니며 본문·선택지를 표시한다.
 
 질문은 한 번에 1~3개, 질문마다 선택지는 2~3개로 제한한다. 추천 답변은 첫 번째에 놓고 label 끝에 `(Recommended)`를 붙인다. UI가 자유 입력을 제공하므로 Other를 option으로 직접 추가하지 않는다. Codex 변환에서는 `../gx-work/references/codex-runtime.md`와 실제 도구 스키마를 우선한다.
 
@@ -58,10 +58,11 @@ Arguments 문자열에서 아래 규칙으로 파싱한다:
 
 ## 수칙
 
-gx-work·gx-tdd의 개발 전후 자동 대조는 [references/development-sync.md](references/development-sync.md)를 사용한다. 이 단독 등록 스킬의 전체 모드·인터뷰를 매번 실행하지 않고 관련 원장/W 연결과 필요한 문서 차이만 처리한다.
+개발에서 W·원장 연결이나 지속적으로 적용할 정책이 달라지면 [개발 문서 대조](references/development-sync.md)를 사용한다. 이 스킬에서 정책을 문서로 옮길 때는 [장기 정책과 용어](references/intake.md#장기-정책과-용어)를 따른다.
 
 - **공통 정규화**: 대화·문서 입력은 `Read("references/intake.md")`의 같은 절차로 출처·결정·미정을 정리한다. 전체 원문을 단계마다 반복해서 읽거나 전달하지 않는다.
-- **질문은 중요한 빈칸만**: 범위·동작·설계 제약·인수 기준을 바꾸는 미정 사항만 묻는다. 이미 근거가 있는 사실은 재확인하지 않고, 비차단 누락은 ❓로 남긴다.
+- **요구사항 문답**: 신규·기존 도메인 모두 범위·동작·설계 제약·인수 기준이 달라지는 미정은 [설계 문답](../gx-tdd/references/design-dialogue.md)으로 해소한다. 합의된 답과 적용 범위는 이어 쓰고 비차단 누락은 ❓로 남긴다.
+- **문답만 요청한 경우**: 관련 문서를 읽고 대화로 질문·합의·보류를 정리한 뒤 종료한다. 이 경로에서는 파일 저장과 작업 계획 마무리를 생략한다.
 - **관측과 요구 구분**: 코드의 현황은 observed-facts에 기록한다. 요청되지 않은 미래 요구사항·수치·담당자를 만들지 않는다.
 - **승인 근거 유지**: 실제 사용자 승인과 위임을 기록해 동일 결정을 다시 묻지 않는다. 명시적 제거·변경·계획 승인 경계는 유지한다.
 - **반환 후 종료**: context와 공통 계획을 정리한 뒤 `references/intake.md`의 짧은 구조화된 인계를 상위 gx-work에 반환한다. 상위 gx-work 없이 직접 호출됐으면 인계 파일 없이 변경 요약만 보여주고, 개발·PR까지 원하면 `/oh-my-gx:gx-work <목표>`로 이어서 진행하도록 안내한다. context-only면 여기서 종료한다.

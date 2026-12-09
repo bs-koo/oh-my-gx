@@ -24,7 +24,7 @@
 
 선택한 역할은 상위 SKILL의 하네스 매핑을 따른다. Claude는 필요한 `Task(subagent_type="oh-my-gx:architect")` 또는 `Task(subagent_type="oh-my-gx:security-auditor")`만 호출한다. Codex는 설치된 공통 runtime의 index·역할 본문·모델 정책을 읽고 현재 실제 스키마로 같은 태스크를 위임한다.
 
-Codex 모델 계산은 읽기 전용 예외의 `--pipeline standalone --capabilities -`를 사용한다. 현재 capabilities는 표준입력으로 전달하고 config override·확정 프로파일·allowlist·effort 검사를 유지한다. helper 결과와 실제 spawn 인자·agent_id·관측 모델은 대화에만 보관한다. `DEV_DIR`나 입력/디스패치 파일을 만들지 않는다.
+Codex 모델 계산은 읽기 전용 예외의 `--pipeline standalone --capabilities -`를 사용한다. 현재 capabilities는 표준입력으로 전달하고 config override·allowlist·effort 검사를 유지한다. helper 결과와 실제 spawn 인자·agent_id·관측 모델은 대화에만 보관한다. `DEV_DIR`나 입력/디스패치 파일을 만들지 않는다.
 
 역할마다 아래 태스크 전문을 전달한다.
 

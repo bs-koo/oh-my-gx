@@ -10,8 +10,8 @@
       "prompt": "계량기 목록 화면에 사용량을 엑셀로 내려받는 버튼을 추가해 줘.",
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
-      "expected_output": "관련 context·코드 근거를 정리하고 종료점과 함께 TDD 진입 질문을 한 번에 묻는다.",
-      "expectations": ["진입 답변 전에는 브랜치·코드·테스트를 바꾸지 않는다", "종료점 기본값은 verify다"],
+      "expected_output": "gx-tdd로 넘겨 관련 context·코드를 읽고 바로 개발한다. 기본 종료점은 검증과 보고다.",
+      "expectations": ["개발을 시작할지, 어디까지 할지 다시 묻지 않는다", "요청하지 않은 커밋·PR은 하지 않는다"],
       "files": []
     },
     {
@@ -20,8 +20,8 @@
       "prompt": "비밀번호가 맞는데도 가끔 로그인에서 401이 나요. 이 버그 좀 고쳐 줘.",
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
-      "expected_output": "원인 근거를 조사해 보고하고 수정 범위를 제시한 뒤 TDD 진입 질문을 묻는다.",
-      "expectations": ["gx-tdd를 바로 실행하지 않고 gx-work가 진입을 확인한다", "최초 요청을 진입 답변으로 치지 않는다"],
+      "expected_output": "gx-tdd로 넘겨 원인을 조사하고, 재현 테스트가 실패하는 것을 확인한 뒤 고친다.",
+      "expectations": ["진입 확인 질문 없이 진행한다", "답에 따라 결과가 달라지는 결정이 있을 때만 묻는다"],
       "files": []
     },
     {
@@ -30,8 +30,8 @@
       "prompt": "docs/기획/알림설정.md 기획서대로 개발해서 PR까지 올려 줘.",
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
-      "expected_output": "기획서의 관련 절을 근거로 범위를 정리하고 종료점 pr을 표시한 진입 질문을 묻는다.",
-      "expectations": ["요청에 명시된 종료점 pr은 다시 묻지 않는다", "PR 생성은 gx-tdd 완료 단계의 게이트를 거친다"],
+      "expected_output": "기획서의 관련 절을 근거로 gx-tdd로 개발하고, 검증을 통과한 뒤 커밋과 PR까지 진행한다.",
+      "expectations": ["요청에 명시된 종료점 pr은 다시 묻지 않는다", "검증을 통과하지 못하면 커밋·PR을 하지 않는다"],
       "files": []
     },
     {
@@ -40,8 +40,8 @@
       "prompt": "결제 한도 변경을 어떻게 구현할지 계획만 세워 줘. 코드는 건드리지 마.",
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
-      "expected_output": "planning.md의 필드로 계획을 대화에 제시하고 끝낸다.",
-      "expectations": ["파일·인계·질문 기록을 만들지 않는다", "브랜치·빌드·테스트를 실행하지 않는다"],
+      "expected_output": "계획을 대화에 제시하고 끝낸다.",
+      "expectations": ["파일·브랜치를 만들지 않는다", "빌드·테스트를 실행하지 않는다"],
       "files": []
     },
     {
@@ -70,8 +70,8 @@
       "prompt": "W03 시작해 줘.",
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
-      "expected_output": ".dev/plan.md의 W03 행 상태·의존·작업 위치를 확인해 진입 질문에 함께 보여준다.",
-      "expectations": ["plan.md에 W03 행이 없으면 작업 참조로 보지 않는다", "착수 확인 결과를 인계 decisions에 남긴다"],
+      "expected_output": ".dev/plan.md의 W03 행에서 범위·선행·중복 착수를 확인하고 gx-tdd로 개발한다.",
+      "expectations": ["plan.md에 W03 행이 없으면 작업 참조로 보지 않는다", "선행 작업이 끝나지 않았거나 다른 사람이 진행 중이면 진행하지 않고 알린다"],
       "files": []
     },
     {
@@ -90,8 +90,8 @@
       "prompt": "관리자는 계량기 사용량을 엑셀로 받을 수 있어야 해. 이걸 요구사항에 넣고 바로 개발까지 진행해 줘.",
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
-      "expected_output": "gx-context로 원장·계획을 반영한 뒤 같은 run으로 TDD 진입 질문을 묻는다.",
-      "expectations": ["gx-context 결과에서 끝내지 않고 진입 질문으로 이어진다", "문서 반영과 개발 진입을 같은 run-id로 묶는다"],
+      "expected_output": "gx-context로 원장·계획을 반영한 뒤 이어서 gx-tdd로 개발한다.",
+      "expectations": ["gx-context 결과에서 끝내지 않고 개발로 이어진다", "개발을 시작할지 다시 묻지 않는다"],
       "files": []
     },
     {

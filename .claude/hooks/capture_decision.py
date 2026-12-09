@@ -10,7 +10,7 @@ request_user_input_async는 stable id와 실제 답변을 정규화한 경우만
 """
 import datetime
 import hashlib
-import io
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -183,8 +183,8 @@ def question_helper_owns_capture(cwd, payload):
                     if payload.get("question_set_id") != registered.get("question_set_id"):
                         continue
                     rows = answer_rows(payload)
-                    normalized = {"answers": {meta["id"]: {"answers": values}
-                                               for _, meta, values, _ in rows if meta.get("id")}}
+                    normalized = {"answers": {meta["id"]: {"answers": values, **({"note": note} if note else {})}
+                                               for _, meta, values, note in rows if meta.get("id")}}
                     fingerprint = hashlib.sha256(json.dumps(
                         normalized, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
                     marker = f"<!-- gx-question:{registered.get('question_set_id')}:{fingerprint} -->"
@@ -205,24 +205,25 @@ def main():
         return 0
 
     cwd = payload.get("cwd") or os.getcwd()
-    if question_helper_owns_capture(cwd, payload):
-        return 0
     block = render(payload)
     if not block:
         return 0
 
-    out_dir = os.path.join(cwd, ".dev", branch_slug(cwd))
-    path = os.path.join(out_dir, "decisions.md")
     try:
-        os.makedirs(out_dir, exist_ok=True)
-        header = ""
-        if not os.path.exists(path):
-            header = (
-                "# 의사결정 기록\n\n"
-                "확인 질문과 선택을 기록한다. "
-                "고른 것뿐 아니라 버린 선택지도 남으므로 왜 그렇게 정했는지가 추적된다.\n"
-            )
-        io.open(path, "a", encoding="utf-8").write(header + block)
+        # 독립 구조화 질문과 등록된 답의 인계가 같은 원문을 동시에 수정할 수 있다.
+        helper_path = Path(__file__).resolve().parents[2] / "scripts/codex-question.py"
+        spec = importlib.util.spec_from_file_location("gx_question_writer", helper_path)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        slug = branch_slug(cwd)
+        directory = helper.workspace(cwd, ".dev/" + slug)
+        with helper.locked(directory, wait_seconds=2):
+            if question_helper_owns_capture(cwd, payload):
+                return 0
+            path = directory / "decisions.md"
+            header = "" if path.exists() else helper.HEADER
+            with path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(header + block)
     except Exception as exc:
         print(f"의사결정 기록 저장 실패: {exc}", file=sys.stderr)
         return 0

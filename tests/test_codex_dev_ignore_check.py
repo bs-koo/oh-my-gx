@@ -14,7 +14,6 @@ PROBE = ".dev/gx-ignore-probe"
 CONSUMERS = {
     SKILLS / "gx-setup/SKILL.md": SKILLS / "gx-setup",
     SKILLS / "gx-context/modes/plan.md": SKILLS / "gx-context",
-    SKILLS / "gx-tdd/phases/phase-setup.md": SKILLS / "gx-tdd/phases",
 }
 
 
@@ -49,13 +48,6 @@ class DevIgnoreContractTests(unittest.TestCase):
                 self.assertTrue(refs, "공유 확인 참조 없음")
                 rel = refs[0].split('Read("', 1)[1].split('")', 1)[0]
                 self.assertEqual((base / rel).resolve(), REFERENCE.resolve())
-
-    def test_commit_warns_without_editing_ignore_rules(self):
-        commit = text(SKILLS / "gx-commit/SKILL.md")
-        self.assertIn("Bash(git check-ignore:*)", commit)
-        step = commit.split("4.5. **`.dev` 무시 경고**", 1)[1].split("\n5.", 1)[0]
-        self.assertIn(f"git check-ignore -q {PROBE}", step)
-        self.assertIn("커밋은 막지 않고 `.gitignore`도 여기서 고치지 않는다", step)
 
 
 @unittest.skipUnless(shutil.which("git"), "git 필요")

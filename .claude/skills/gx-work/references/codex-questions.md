@@ -10,7 +10,7 @@
 
 ## 필수 질문의 등록·대기·재개
 
-설치된 [질문 helper](../../../../scripts/codex-question.py)를 사용한다. 단, gx-tdd 읽기 전용 인계·문서 저장 금지·대화 전용 계획의 질문은 helper에 등록하지 않고 자연어로 묻고 실제 답을 기다린다(gx-tdd `references/requirements-dialogue.md` 3절). 경로는 codex-runtime에서 확인한 설치 루트와 소비 프로젝트 루트로 조립한다. `--dev-dir`은 해당 프로젝트 안의 현재 `.dev/<branch-slug>`다. 초기 setup처럼 state.md가 아직 없으면 현재 Git 브랜치·SVN 활성 작업을 기준으로 같은 작업 경로를 먼저 확정한다. 순수 gx-context 등 파이프라인 밖 질문은 `.dev/<현재 브랜치 또는 작업 slug>`에 질문만 저장하며 가짜 pipeline state를 생성하지 않는다.
+설치된 [질문 helper](../../../../scripts/codex-question.py)를 사용한다. 단, gx-tdd 읽기 전용 인계·문서 저장 금지·대화 전용 계획의 질문은 helper에 등록하지 않고 자연어로 묻고 실제 답을 기다린다. 경로는 codex-runtime에서 확인한 설치 루트와 소비 프로젝트 루트로 조립한다. `--dev-dir`은 해당 프로젝트 안의 현재 `.dev/<branch-slug>`다. 초기 setup처럼 state.md가 아직 없으면 현재 Git 브랜치·SVN 활성 작업을 기준으로 같은 작업 경로를 먼저 확정한다. 순수 gx-context 등 파이프라인 밖 질문은 `.dev/<현재 브랜치 또는 작업 slug>`에 질문만 저장하며 가짜 pipeline state를 생성하지 않는다.
 
 등록 입력 예:
 
@@ -18,9 +18,7 @@
 {"phase":"design","goal":"사용자 원문 목표","run_id":"20261109-153000-pay-limit","questions":[{"id":"design_approval","header":"설계 확인","question":"설계서를 확인해주세요.","options":[{"label":"승인 (Recommended)","description":"구현 단계로 진행합니다."},{"label":"수정 요청","description":"수정 내용을 후속 질문으로 확인합니다."}]}]}
 ```
 
-`goal`·`run_id`는 선택이지만 state가 아직 없는 질문(gx-work 진입 질문 등)에는 넣는다. 그래야 다음 요청에서 route가 `pending-goal`·`pending-run-id`로 같은 작업의 질문인지 대조한다. 이때 `--dev-dir`은 현재 작업 디렉토리 `.dev/<branch-slug>`(SVN은 활성 slug, `--slug`로 새 slug를 시작하면 그 새 slug)여야 route가 찾는다.
-
-**gx-work 진입 질문의 둘째 세트**: 남은 진입 질문이 넷이라 나눠 물을 때 첫 세트는 `gx_work_tdd_entry`·`gx_work_stop_at`, 둘째 세트는 `gx_work_mode`·`gx_work_model_profile`(선택지 `전체`/`핵심`, `표준`/`에코`)이다. 둘째 세트는 같은 `--dev-dir`에 같은 `run_id`의 진입 답이 `gx-tdd로 진행`으로 기록된 뒤에만 등록되며, 그 전에 등록하면 helper가 exit 2(`blocked`)로 거절한다. 진입 답이 `문서·범위 보완`·`여기서 종료`면 둘째 세트를 묻지 않는다. 두 세트 모두 `goal`·`run_id`를 넣고, 요청·설정에서 정한 항목과 핵심 모드의 프로파일은 뺀다. `answer` 영수증(`answered-question.json`)에는 이 run에서 답한 모든 세트의 답 누적 `run_answers`와 앞 세트 id 목록 `earlier_question_set_ids`가 남는다. 인계의 `--question-set-id`에는 첫 세트 id를 넘긴다. 둘째 세트가 미응답이면 `handoff`가 exit 2다. 첫 세트 답 뒤 끊겼다가 재진입하면 route의 `entry-followup-missing`에 남은 질문만 다시 등록한다(gx-work SKILL.md).
+`goal`·`run_id`는 선택이지만 state가 아직 없는 질문에는 넣는다. 그래야 다음 요청에서 route가 `pending-goal`·`pending-run-id`로 같은 작업의 질문인지 대조한다. 이때 `--dev-dir`은 현재 작업 디렉토리 `.dev/<branch-slug>`(SVN은 활성 slug, `--slug`로 새 slug를 시작하면 그 새 slug)여야 route가 찾는다.
 
 Windows PowerShell 예시:
 
@@ -34,6 +32,8 @@ python "$pluginRoot/scripts/codex-question.py" status --cwd '<PROJECT_ROOT>' --d
 3. `status`가 exit 2면 응답 대기다. 다음 phase, 선택에 의존하는 파일 변경, 승인에 의존하는 커밋/PR로 진입하지 않는다. 독립 읽기·조사만 계속할 수 있다. 독립 작업을 끝냈거나 자연어 필수 질문을 썼으면 질문·선택지·대기 사유를 포함한 final 응답으로 턴을 종료한다. 같은 질문을 다시 등록하거나 긴 sleep으로 앱을 붙잡아 두지 않는다.
 4. 실제 사용자 메시지 또는 질문 도구의 실제 응답이 도착하면 pending id와 질문 세트를 대조한다. 오케스트레이터가 register의 `question_set_id`를 아래 정규화 답변에 붙인다. token을 사용자에게 입력시키지 않는다. 다른 token/id, 빈 답변, 부분 답변은 pending을 해제하지 않는다. 늦은 응답이 현재 질문에 대한 답인지 대화 문맥으로 확인하고 불명확한 응답은 필요한 부분만 다시 확인한다. 선택 라벨 이외의 자유 입력도 실제 사용자 답변이면 보존한다.
 5. `answer`가 exit 0일 때만 결정 기록 성공과 pending 해제를 인정하고 원래 phase에서 재개한다. 기록 실패는 대기 상태를 유지한다. 같은 답변의 재전달은 중복 기록하지 않는다.
+
+[설계 문답](../../gx-tdd/references/design-dialogue.md)에서 일부만 답해도 해당 ID의 실제 답을 즉시 `answer`로 저장한다. 남은 항목이 있으면 exit 2와 `status: pending`을 반환하고 현재 대기 파일에 답이 보존된다. 새 대화에서는 같은 디렉터리의 `status`에 있는 `partial_answers`를 읽고 `visible_question`에 남은 항목만 묻는다. 같은 답을 다시 보내도 한 번만 기록한다. 이전 답을 바꾸기로 하면 그 결정을 확인해 기존 세트를 폐기하거나 완료 후 별도 질문에서 변경 근거를 남긴다. 여러 선택이 남았는데 “승인”만 왔다면 대상 항목을 확인한다. 정책과 최종 계획 승인은 서로 다른 질문 세트로 등록한다.
 
 ```json
 {"question_set_id":"<register가 반환한 UUID>","answers":{"design_approval":{"answers":["승인 (Recommended)"]}}}
@@ -49,7 +49,7 @@ python "$pluginRoot/scripts/codex-question.py" answer --cwd '<PROJECT_ROOT>' --d
 python "$pluginRoot/scripts/codex-question.py" discard --cwd '<PROJECT_ROOT>' --dev-dir '.dev/<slug>' --reason '<실제 사용자 결정 근거>'
 ```
 
-helper 입력은 오케스트레이터가 전달한 실제 사용자 답변에 의존한다. helper가 앱 사용자 이벤트의 진위를 증명하거나 하네스 모든 도구를 강제로 차단하는 것은 아니다. optional 질문에는 helper를 의무 등록하지 않으며 도구의 무응답 처리 규칙을 따른다. 헤드리스 실행에서 필수 질문이 필요하면 BLOCKED와 질문·phase를 기록해 종료한다. 무응답을 승인으로 간주하지 않는다.
+helper 입력은 오케스트레이터가 전달한 실제 사용자 답변에 의존한다. helper가 앱 사용자 이벤트의 진위를 증명하거나 하네스 모든 도구를 강제로 차단하는 것은 아니다. optional 질문에는 helper를 의무 등록하지 않으며 도구의 무응답 처리 규칙을 따른다. 헤드리스 실행에서 필수 질문이 필요하면 BLOCKED와 질문·phase를 결과에 표시해 종료한다. 작업 기록은 쓰기가 허용된 경우에만 저장한다. 무응답을 승인으로 간주하지 않는다.
 
 비정상 종료로 `.question-lock`이 남으면 프로세스와 pending·결정 기록을 확인한 뒤 명시적으로 복구한다. 잠금이 있는 동안 helper는 exit 2를 반환하며 자동으로 잠금을 없애 승인·기록을 추측하지 않는다. pending·완료 영수증·폐기 보관 파일·잠금·모델 호출 JSONL은 현재 세션 런타임 파일이므로 Git에 공유하지 않는다.
 
@@ -59,4 +59,4 @@ pending 질문은 `answer`가 `decisions.md`에 같은 id로 기록한다. Claud
 
 완료 후 hook 중복 제거는 같은 `question_set_id`가 payload에 명시되고 실제 marker까지 일치할 때만 적용한다. token 없는 raw 동기 이벤트는 새로운 독립 질문일 수 있어 정상 기록한다. helper의 동일 token 재시도는 중복 없이 처리되지만 token 없는 지연 hook의 이벤트 동일성을 자동 증명하지 않는다.
 
-후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답이면 원래 질문을 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에만 기존 state.md의 phase 순서를 진행한다. main status를 `completed`로 바꾸거나 미완료 phase를 완료로 표시해서 대기를 숨기지 않는다.
+후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답인 질문만 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에 state.md의 목표와 남은 일을 이어간다. 보호 브랜치에서 받은 결정을 새 작업 브랜치와 팀에 전달할 때는 [승인 후 이어가기](../../gx-tdd/references/planning.md#승인-후-이어가기)를 따른다.

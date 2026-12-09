@@ -26,6 +26,14 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 GUARD="$PLUGIN_ROOT/.claude/hooks/pre-tool-guard.sh"
 LOG="${GX_PROBE_LOG:-$PLUGIN_ROOT/.dev/codex-probe.jsonl}"
 
+PYTHON=""
+for candidate in python3 python; do
+  if "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' </dev/null >/dev/null 2>&1; then
+    PYTHON=$candidate
+    break
+  fi
+done
+
 if [ "${1:-}" = "--show" ]; then
   if [ ! -s "$LOG" ]; then
     echo "캡처된 페이로드가 없다: $LOG" >&2
@@ -33,7 +41,8 @@ if [ "${1:-}" = "--show" ]; then
   fi
   echo "로그: $LOG ($(wc -l < "$LOG" | tr -d ' ')건)"
   # Windows 콘솔 기본 코드페이지(cp949)에서 한국어·em dash 출력이 깨진다.
-  PYTHONIOENCODING=utf-8 python3 - "$LOG" <<'PY'
+  [ -n "$PYTHON" ] || { echo "Python 3.10+ 실행기를 찾지 못했습니다." >&2; exit 1; }
+  PYTHONIOENCODING=utf-8 "$PYTHON" - "$LOG" <<'PY'
 import json, sys
 from collections import Counter
 top, inner, tools = Counter(), Counter(), Counter()
@@ -78,8 +87,8 @@ INPUT=$(cat 2>/dev/null || echo '{}')
 # 기록 실패가 도구 실행을 막지 않도록 모든 실패를 흘린다 — 판정은 가드가 낸다.
 {
   mkdir -p "$(dirname "$LOG")" 2>/dev/null
-  if command -v python3 >/dev/null 2>&1; then
-    printf '%s' "$INPUT" | python3 -c '
+  if [ -n "$PYTHON" ]; then
+    printf '%s' "$INPUT" | PYTHONIOENCODING=utf-8 "$PYTHON" -c '
 import json, sys, datetime
 raw = sys.stdin.read()
 try:

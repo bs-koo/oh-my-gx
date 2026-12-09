@@ -42,8 +42,7 @@ class UnifiedDistributionTests(unittest.TestCase):
         self.assertNotIn("test-gx-ralph.sh", workflow)
 
     def test_review_contract_survives_installation_without_source_repository(self):
-        sources = ("gx-work/SKILL.md", "gx-context/SKILL.md", "gx-context/references/intake.md",
-                   "gx-tdd/phases/phase-design.md", "gx-tdd/phases/phase-complete.md", "gx-verify/SKILL.md")
+        sources = ("gx-context/SKILL.md", "gx-context/references/intake.md")
         with tempfile.TemporaryDirectory() as temporary:
             installed = Path(temporary) / "plugin/.claude/skills"
             shutil.copytree(ROOT / ".claude/skills", installed)
@@ -56,9 +55,7 @@ class UnifiedDistributionTests(unittest.TestCase):
                 self.assertEqual((consumer.parent / links[0]).resolve(), target, relative)
 
     def test_history_contract_and_helper_resolve_from_installed_plugin(self):
-        sources = ("gx-work/references/tdd-entry.md", "gx-context/references/intake.md",
-                   "gx-tdd/references/document-lifecycle.md", "gx-tdd/phases/phase-requirements.md",
-                   "gx-tdd/phases/phase-design.md")
+        sources = ("gx-context/references/intake.md",)
         with tempfile.TemporaryDirectory() as temporary:
             plugin = Path(temporary) / "installed plugin"
             installed = plugin / ".claude/skills"

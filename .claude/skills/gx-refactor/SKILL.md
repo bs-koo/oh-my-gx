@@ -204,4 +204,4 @@ REFACTOR 단계 완료:
 
 **위반 시**: 즉시 중단하고 fully-qualified 이름으로 재호출.
 
-현재 태스크의 테스트 실행은 [공통 실행 계약](../gx-tdd/references/test-execution.md)의 focused CLI를 따른다. 테스트 파일을 저장한 뒤 명시 설정 또는 확인된 runner로 해당 파일만 실행하며, 미지원 명령을 전체 테스트로 조용히 바꾸지 않는다.
+현재 태스크의 테스트는 해당 테스트 파일만 실행한다. 명령은 `.claude/config.json` `projectTypes`의 `focusedTest`를 먼저 쓰고, 없으면 프로젝트 `CLAUDE.md`와 빌드 파일에서 확인된 runner로 그 파일만 실행한다. 한 파일만 실행할 방법을 찾지 못하면 전체 테스트로 조용히 바꾸지 말고 알린다.

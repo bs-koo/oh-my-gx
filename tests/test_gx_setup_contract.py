@@ -27,7 +27,7 @@ class ConfigDefaultsTests(unittest.TestCase):
         self.assertEqual(config["devSharing"], "")
         self.assertEqual(config["devArtifacts"], "commit")
         self.assertEqual(config["workflowDefaults"],
-                         {"stopAt": "", "mode": "", "modelProfile": "", "executionMethod": ""})
+                         {"stopAt": "", "mode": "", "executionMethod": ""})
         self.assertEqual(config["timeouts"]["build"], 600000)
         self.assertEqual(config["documentChecks"], {"customFormatPaths": []})
         self.assertEqual(config, json.loads(read(ROOT / ".claude/config.json")))
@@ -56,23 +56,6 @@ class SetupContractTests(unittest.TestCase):
         first = ignore.split("## 1.", 1)[1].split("## 2.", 1)[0]
         self.assertIn('`"ignore"`', first)
         self.assertIn("gx-setup이 실행하는 것이 아니면 묻지 않고", first)
-
-    def test_profile_step_matches_user_invoked_setup_and_workflow_defaults(self):
-        self.assertIn("disable-model-invocation: true", self.skill)
-        self.assertNotIn('Skill("oh-my-gx:gx-setup")', self.skill)
-        self.assertNotIn("세션 확정값", self.skill)
-        step = self.skill.split("### 5단계", 1)[1].split("\n### ", 1)[0]
-        self.assertIn("workflowDefaults.modelProfile", step)
-        self.assertIn("설정값으로 진행", step)
-        self.assertIn("이 값만으로는 프로파일 질문이 생략되지 않는다", step)
-
-    def test_execution_method_default_is_only_a_recommendation(self):
-        # L7: executionMethod는 진입 질문에서 빼는 항목이 아니라 phase-implement 1.2의 추천값이다.
-        line = next(item for item in self.skill.splitlines() if item.startswith("- **기본값 안내**"))
-        asked = line.split("설정값으로 진행", 1)[0]
-        self.assertNotIn("executionMethod", asked)
-        for marker in ("`executionMethod`는 구현계획 확인 질문", "phase-implement 1.2", "추천값으로만", "그대로 묻는다"):
-            self.assertIn(marker, line)
 
 
 class DetectionCheckTests(unittest.TestCase):

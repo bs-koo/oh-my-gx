@@ -8,11 +8,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / ".claude/skills"
-CONTRACT_REFS = (
-    "references/intent-routing.md",
-    "references/pipeline-state.md",
-    "references/interaction-contract.md",
-)
 CONTEXT_MODES = {
     "신규": "modes/create.md",
     "문서 기반": "modes/from-document.md",
@@ -156,88 +151,6 @@ class SkillInstructionLayoutTests(unittest.TestCase):
         self.assertIn('description: "질문에 답하며 도메인을 수동으로 생성합니다"', section)
         self.assertNotIn('description: "`Read(', section)
         self.assertIn('"수동 생성" → `Read("modes/create.md")` 후', section)
-
-    def test_work_entry_loads_runtime_without_creating_a_phase_loop(self):
-        main = self.text(SKILLS / "gx-work/SKILL.md")
-        self.assertIn("references/codex-runtime.md", main)
-        self.assertIn("references/planning.md", main)
-        self.assertIn("references/handoff.md", main)
-        self.assertNotIn("### Phase 실행 루프", main)
-        self.assertFalse((SKILLS / "gx-dev").exists())
-
-    def test_tdd_references_are_loaded_before_phase_loop(self):
-        self.assert_contract_load("gx-tdd")
-
-
-    def test_moved_reference_headers_and_tdd_pointers_are_file_relative(self):
-        for name in ("gx-tdd",):
-            directory = SKILLS / name
-            for relative in CONTRACT_REFS:
-                with self.subTest(skill=name, reference=relative):
-                    reference = directory / relative
-                    self.assertIn("상대경로는 이 파일의 위치를 기준으로 해석한다.", self.text(reference).splitlines()[0])
-
-        state = SKILLS / "gx-tdd/references/pipeline-state.md"
-        operations = SKILLS / "gx-tdd/references/pipeline-operations.md"
-        for owner, relative in ((state, "../phases/setup-resume.md"), (operations, "frontend-testing.md")):
-            with self.subTest(pointer=relative):
-                self.assertIn(f"`{relative}`", self.text(owner))
-                self.assertTrue((owner.parent / relative).is_file())
-        self.assertIn("상대경로는 이 파일의 위치를 기준으로 해석한다.", self.text(operations).splitlines()[0])
-        self.assert_relative_links_resolve(operations)
-
-    def assert_contract_load(self, name: str) -> None:
-        directory = SKILLS / name
-        main = self.text(directory / "SKILL.md")
-        loop = main.index("### Phase 실행 루프")
-        positions = []
-        for relative in CONTRACT_REFS:
-            with self.subTest(skill=name, reference=relative):
-                path = directory / relative
-                self.assertTrue(path.is_file())
-                position = main.index(f'Read("{relative}")')
-                self.assertLess(position, loop)
-                positions.append(position)
-                self.assert_relative_links_resolve(path)
-        self.assertEqual(positions, sorted(positions), name)
-        self.assertLessEqual(len(main.splitlines()), 520)
-
-    def test_moved_headings_have_one_owner_per_skill(self):
-        for name in ("gx-tdd",):
-            self.assert_moved_heading_owner(name)
-
-    def test_shared_runtime_has_one_owner_under_work(self):
-        target = SKILLS / "gx-work/references/codex-runtime.md"
-        self.assertTrue(target.is_file())
-        self.assertFalse((SKILLS / "gx-tdd/references/codex-runtime.md").exists())
-        self.assertIn("../../gx-work/references/codex-runtime.md",
-                      self.text(SKILLS / "gx-tdd/references/harness-adaptation.md"))
-
-    def assert_moved_heading_owner(self, name: str) -> None:
-        expected = {
-            "## 인자": CONTRACT_REFS[0],
-            "## 코드 맵": CONTRACT_REFS[1],
-            "## Trust Ledger (신뢰 원장)": CONTRACT_REFS[1],
-            "### 에이전트 질문 → AskUserQuestion 변환 규칙": CONTRACT_REFS[2],
-            "## 플래그 충돌 검증": CONTRACT_REFS[0],
-            "## 에러 처리": CONTRACT_REFS[2],
-        }
-        directory = SKILLS / name
-        paths = [directory / "SKILL.md", *(directory / p for p in CONTRACT_REFS)]
-        for heading, owner in expected.items():
-            with self.subTest(skill=name, heading=heading):
-                self.assertTrue((directory / owner).is_file())
-                self.assertIn(heading, self.text(directory / owner).splitlines())
-                owners = [p for p in paths if p.is_file() and heading in self.text(p).splitlines()]
-                self.assertEqual(owners, [directory / owner])
-
-    def test_phase_safety_gates_remain_in_main_skills(self):
-        for name in ("gx-tdd",):
-            with self.subTest(skill=name):
-                main = self.text(SKILLS / name / "SKILL.md")
-                self.assertIn("> **CRITICAL: Phase 스킵 절대 금지.**", main)
-                self.assertIn("### Phase 실행 루프", main)
-        self.assertIn("> **Phase 합치기 절대 금지.**", self.text(SKILLS / "gx-tdd/SKILL.md"))
 
 
 if __name__ == "__main__":

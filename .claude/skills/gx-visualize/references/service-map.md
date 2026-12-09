@@ -22,7 +22,7 @@ python ../scripts/build_map.py <PROJECT_ROOT> [--map-dir <MAP_DIR>] [--changed-s
 
 이 명령이 스캔 → 변경 표시 → 라벨 적용 → 도메인 분할 → 도메인별 검증·렌더(Archify, 실패하면 Mermaid → static) → Mermaid 자산 확보 → 인덱스 생성을 모두 수행하고 JSON 보고를 stdout에 낸다. 단계를 손으로 나눠 실행하거나 중간 파일을 직접 만들지 않는다. 종료 코드는 `validation_status`가 `failed`면 1, 아니면 0이다.
 
-- `--changed-since <REF>`: `<REF>`와 HEAD의 공통 조상 이후 새로 생기거나 바뀐 구조를 표시한다. gx-work·gx-tdd Step 5.5는 `BASE_BRANCH`를 넘긴다. 단독 호출에서는 사용자가 "이번 브랜치에서 바뀐 것"처럼 비교 기준을 말했을 때만 넘기고, 아니면 생략한다. git 저장소가 아니거나 기준을 정할 수 없으면 맵은 그대로 만들고 표시만 생략하며, 보고의 `changes.reason`에 이유가 남는다. 사용자가 비교를 원하지만 기준 브랜치를 말하지 않았으면 추측하지 말고 묻는다.
+- `--changed-since <REF>`: `<REF>`와 HEAD의 공통 조상 이후 새로 생기거나 바뀐 구조를 표시한다. 개발 작업 끝에 호출할 때는 그 작업의 기준 브랜치를 넘긴다. 단독 호출에서는 사용자가 "이번 브랜치에서 바뀐 것"처럼 비교 기준을 말했을 때만 넘기고, 아니면 생략한다. git 저장소가 아니거나 기준을 정할 수 없으면 맵은 그대로 만들고 표시만 생략하며, 보고의 `changes.reason`에 이유가 남는다. 사용자가 비교를 원하지만 기준 브랜치를 말하지 않았으면 추측하지 말고 묻는다.
 - `--labels <LABELS_JSON>`: 한국어 라벨을 붙일 때만 쓴다. `context/{도메인}/glossary.md`에서 스캔 라벨과 **정확히 같은 이름**인 항목만 `{"스캔 라벨": "한국어 라벨"}`로 만들어 `${MAP_DIR}/labels.json`에 쓴다. 스캔 라벨은 클래스명 또는 `클래스.메서드`다. 필요하면 `python ../scripts/scan_entrypoints.py <PROJECT_ROOT> --output <MAP_DIR>/scan.json` 결과의 `label`을 읽는다. 부분 일치·추측으로 항목을 만들지 않는다. 원래 심볼은 `symbol`에, API의 HTTP 경로는 `technical_label`에 보존한다.
 - `--domain <DOMAIN>`: 전체 스캔에서 해당 도메인의 렌더링을 선택한다. manifest의 `domains`는 이번 렌더 결과, `map_domains`는 보존된 다른 도메인을 포함한 전체 맵 상태다. 갱신하지 않은 결과에는 `freshness: retained`와 원래 생성 시각을 표시하며 이번 성공으로 세지 않는다. 아직 생성하지 않은 도메인은 링크를 비활성화한다. 전체를 갱신하려면 `--domain` 없이 실행한다.
 - `--map-dir <MAP_DIR>`: 출력 폴더. 프로젝트 밖 경로는 사용자가 명시했을 때만 쓴다.
@@ -101,4 +101,4 @@ API·화면 진입점이 있는 도메인은 기능 선택 화면을 먼저 제�
 
 `calls`는 메서드 본문에서 확인한 호출, `depends_on`은 주입된 타입 의존성이다. 둘 다 정적 근거이며 실제 실행 순서·호출 빈도·배포 구조를 뜻하지 않는다. Java Spring·JSP/Servlet·MyBatis XML을 대상으로 하고, 완전한 Java/SQL 파서가 아니다. 처리하지 못한 매핑·동적 SQL·모호한 타입은 진단과 근거를 확인한다. 상세 범위는 [진입점 체인 추출 규칙](entrypoint-rules.md)에 있다.
 
-gx-work·gx-tdd는 complete Step 5.5의 "아키텍처 맵 갱신" 선택으로 service를 호출한다. design/review 자동 호출이나 별도 `--visualize` 플래그를 요구하지 않는다. 헤드리스에서는 이 선택 단계를 건너뛰며, 사용자가 이미 요청한 시각화를 다시 승인받지 않는다.
+gx-work·gx-tdd는 작업을 끝낼 때 아키텍처 맵 갱신을 자동으로 제안하지 않는다(v4.0.0부터). 사용자가 요청했을 때 service를 호출하며, 별도 `--visualize` 플래그를 요구하지 않는다. 사용자가 이미 요청한 시각화를 다시 승인받지 않는다.
