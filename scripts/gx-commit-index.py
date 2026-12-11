@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""커밋 스킬의 인덱스 보존·제외·복구. stdin JSON만 받고 커밋은 실행하지 않는다."""
+"""커밋 스킬의 인덱스 보존·제외·복구. stdin JSON만 받는다. 커밋은 commit 액션만 git commit -F로 실행한다."""
 from contextlib import contextmanager
 import fnmatch
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,14 +15,18 @@ import tempfile
 
 
 # 런타임·시각화 산출물, 머신 로컬 stash 기록, 작업 브랜치 생성 전 보호 브랜치 결정 기록은 커밋하지 않는다.
-# 질문 대기·모델 기록·로그·증거(dev-sharing.gitignore 런타임 항목)와 위험 수용 토큰은 .gitignore 상태와 무관하게 뺀다.
+# 질문 대기·모델 기록·로그·증거(dev-sharing.gitignore 런타임 항목)와 이전 버전이 남긴 위험 수용 토큰은 .gitignore 상태와 무관하게 뺀다.
 # porcelain.now(리뷰 판정마다 새로 만드는 비교본)·reports의 태스크 diff 사본은 리뷰 직전에 다시 수집해 재개에 쓰지 않는다.
-RUNTIME = ['.dev/*/ralph.lock', '.dev/*/iter-*.log', '.dev/*/auto-stash.txt', '.dev/architecture', '.dev/*/visual/*', '.dev/main/decisions.md', '.dev/master/decisions.md', '.dev/develop/decisions.md', '.dev/trunk/decisions.md', '.dev/*/pending-question.json', '.dev/*/answered-question.json', '.dev/*/.question-lock', '.dev/*/model-dispatches.jsonl', '.dev/*/discarded-question-*.json', '.dev/*/logs/*', '.dev/*/evidence/*', '.dev/*/verify-risk-accepted', '.dev/*/rgr-*-porcelain.now.txt', '.dev/*/reports/*-diff*.txt']
+# .dev/worktrees 아래 Git 워크트리는 add -A가 gitlink로 담으므로 통째로 뺀다.
+RUNTIME = ['.dev/*/ralph.lock', '.dev/*/iter-*.log', '.dev/*/auto-stash.txt', '.dev/architecture', '.dev/worktrees', '.dev/*/visual/*', '.dev/main/decisions.md', '.dev/master/decisions.md', '.dev/develop/decisions.md', '.dev/trunk/decisions.md', '.dev/*/pending-question.json', '.dev/*/answered-question.json', '.dev/*/.question-lock', '.dev/*/model-dispatches.jsonl', '.dev/*/discarded-question-*.json', '.dev/*/logs/*', '.dev/*/evidence/*', '.dev/*/verify-risk-accepted', '.dev/*/rgr-*-porcelain.now.txt', '.dev/*/reports/*-diff*.txt']
 # GitHub은 50MiB 초과 파일에 경고하고 100MiB 초과 push를 거부한다. 이보다 큰 .dev 파일(실행 로그 등)은 커밋에서 빼고 알린다.
 LARGE_DEV_FILE = 50 * 1024 * 1024
+# commit 액션이 커밋하지 않는 브랜치(훅 G1과 같다). 저장소 commit 훅(포매터·린트)은 오래 걸릴 수 있다.
+PROTECTED = ('main', 'master', 'develop')
+COMMIT_TIMEOUT = 600
 
 
-def git(root, *args, check=True, index=None, input_data=None):
+def git(root, *args, check=True, index=None, input_data=None, timeout=30):
     env = os.environ.copy()
     env['GIT_OPTIONAL_LOCKS'] = '0'
     # 사용자 환경의 pathspec 해석 변수가 RUNTIME glob과 :(literal) 의미를 바꾸지 않게 한다.
@@ -32,7 +37,7 @@ def git(root, *args, check=True, index=None, input_data=None):
         env['GIT_INDEX_FILE'] = str(index)
         options += ['-c', 'core.splitIndex=false']
     proc = subprocess.run(['git', *options, *args], input=input_data,
-                          cwd=root, capture_output=True, timeout=30, env=env)
+                          cwd=root, capture_output=True, timeout=timeout, env=env)
     if check and proc.returncode:
         raise ValueError(proc.stderr.decode('utf-8', errors='replace').strip())
     return proc
@@ -56,6 +61,11 @@ def index_bytes(index):
 
 def digest(value):
     return hashlib.sha256(value).hexdigest() if value is not None else None
+
+
+def keep_time(path, mtime_ns):
+    """index 사본에 원본 index 파일 시각을 둔다. 새 시각이면 Git이 그 초에 같은 크기로 고친 파일을 내용 비교 없이 깨끗하다고 본다(racy-git)."""
+    os.utime(path, ns=(mtime_ns, mtime_ns))
 
 
 def semantic_index(root, index):
@@ -168,6 +178,7 @@ def restore_uncommitted_staging(root, index, lock, snapshot, meta, current):
         with tempfile.TemporaryDirectory(prefix='reinstate-', dir=snapshot) as directory:
             replacement = Path(directory) / 'index'
             shutil.copyfile(index, replacement)
+            keep_time(replacement, index.stat().st_mtime_ns)
             git(root, 'update-index', '-z', '--index-info', index=replacement, input_data=remove + records)
             if identity(root) != current:
                 raise ValueError('스테이징 복구 중 HEAD가 외부에서 변경됐습니다. 기존 스테이징 사본을 보존합니다')
@@ -178,7 +189,7 @@ def restore_uncommitted_staging(root, index, lock, snapshot, meta, current):
 def prepare(root, payload):
     """snapshot → stage → assert-excluded를 한 번에 한다. 민감 파일 후보는 allowSensitive에 없으면 뺀다.
 
-    실패하면 index를 원래대로 두고 snapshot을 남기지 않는다. 되돌리기까지 실패하면 snapshot을 남기고 위치를 알린다. 커밋은 호출자가 git commit으로 실행한다(훅이 본다).
+    실패하면 index를 원래대로 두고 snapshot을 남기지 않는다. 되돌리기까지 실패하면 snapshot을 남기고 위치를 알린다. 커밋은 commit 액션이나 호출자의 git commit이 한다.
     """
     base = {'cwd': payload['cwd']}
     head = identity(root)[0]
@@ -202,10 +213,82 @@ def prepare(root, payload):
             raise ValueError(f'스테이징을 되돌리지 못했습니다({failed}). 원래 index는 {snapshot}에 보존했습니다') from failed
         shutil.rmtree(snapshot, ignore_errors=True)
         raise
+    return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': staged_files(root, head)}
+
+
+def staged_files(root, head):
     names = git(root, 'diff', '--cached', '--name-status', '--no-renames', '-z',
                 *([head] if head else [])).stdout.decode('utf-8').split('\x00')
-    files = [{'status': names[i], 'path': names[i + 1]} for i in range(0, len(names) - 1, 2)]
-    return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': files}
+    return [{'status': names[i], 'path': names[i + 1]} for i in range(0, len(names) - 1, 2)]
+
+
+def verify_target():
+    spec = importlib.util.spec_from_file_location('gx_verify_target', Path(__file__).with_name('gx-verify-target.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def commit(root, payload):
+    """prepare 스냅샷을 그대로 커밋한다: 보호 브랜치·제외·검증 게이트 확인 → git commit -F → finish.
+
+    git commit은 저장소 루트에서 실행해 저장소 commit 훅이 평소대로 돈다. 커밋하지 않으면 스테이징은 prepare 상태로 둔다.
+    이 하위 프로세스 커밋은 PreToolUse 훅이 보지 못하므로 위험 수용도 여기서 판정한다(Claude Code만).
+    """
+    value = payload.get('messageFile')
+    message = Path(value) if isinstance(value, str) and value else None
+    if message is None or not message.is_absolute() or not message.is_file():
+        raise ValueError('messageFile은 존재하는 메시지 파일의 절대경로여야 합니다(Windows는 C:/…처럼 드라이브 문자가 있는 경로). '
+                         '커밋하지 않았습니다')
+    kept = '커밋하지 않았고 스테이징은 준비 상태로 두었습니다. restore로 되돌린 뒤'
+    head, branch = identity(root)
+    if not branch:
+        raise ValueError(f'detached HEAD에서는 커밋하지 않습니다. {kept} 브랜치를 만들어 다시 준비하세요')
+    if branch.removeprefix('refs/heads/') in PROTECTED:
+        raise ValueError(f'{branch.removeprefix("refs/heads/")} 브랜치에는 커밋하지 않습니다. '
+                         f'{kept} 작업 브랜치를 만들어 다시 준비하세요')
+    base = {'cwd': payload['cwd'], 'snapshot': payload['snapshot']}
+    # snapshot·HEAD·브랜치·index가 prepare 때와 같은지와 제외 경로를 함께 확인한다.
+    run({**base, 'action': 'assert-excluded'})
+    target = verify_target()
+    try:
+        checked = target.identity(root, 'index')
+        gate = target.state_gate(root, checked)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError('검증 상태를 확인하지 못했습니다: ' + (exc.stderr or str(exc)).strip()) from exc
+    if gate not in ('passed', 'untracked', 'cancelled', 'required'):
+        raise ValueError(f'{gate}: 작업 기록과 커밋 범위를 확인하세요. {kept} 다시 준비하세요')
+    unverified = gate == 'required'
+    # 병합 마무리 커밋의 검증 완화는 하네스마다 달라 훅이 판정한다. 미해결 충돌은 prepare가 이미 거부한다.
+    if unverified and git(root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD', check=False).returncode == 0:
+        return {'committed': False, 'gate': gate, 'merging': True, 'snapshot': payload['snapshot'],
+                'notice': '병합 마무리 커밋은 git commit -F로 직접 하세요(훅이 판정합니다)'}
+    accepted = payload.get('acceptRisk') is True
+    # Claude Code는 Bash 환경에 CLAUDECODE=1을 둔다. Codex 등에서는 위험 수용으로 검증을 건너뛰지 않는다.
+    if unverified and (not accepted or os.environ.get('CLAUDECODE') != '1'):
+        result = {'committed': False, 'gate': gate, 'snapshot': payload['snapshot'],
+                  **target.required_reason(root, checked)}
+        if accepted:
+            result['notice'] = '위험 수용 커밋은 Claude Code에서만 합니다'
+        return result
+    files = staged_files(root, head)
+    try:
+        error = git(root, 'commit', '-F', str(message), check=False, input_data=b'',
+                    timeout=COMMIT_TIMEOUT).stderr.decode('utf-8', errors='replace').strip()
+    except subprocess.TimeoutExpired:
+        error = f'git commit이 {COMMIT_TIMEOUT}초 안에 끝나지 않았습니다'
+    current = identity(root)
+    if current == [head, branch]:
+        return {'committed': False, 'gate': gate, 'snapshot': payload['snapshot'], 'error': error}
+    try:
+        finished = run({**base, 'action': 'finish'})
+        subject = text(root, 'log', '-1', '--format=%s', current[0])
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        # 커밋은 이미 생겼다. 어떤 실패든 SHA를 붙여 호출자가 restore로 되돌리려 하지 않게 한다.
+        raise ValueError(f'커밋 {current[0]}을 만들었지만 마무리하지 못했습니다(restore하지 마세요): {exc}') from exc
+    return {'committed': True, 'commit': current[0], 'subject': subject,
+            'files': files, 'gate': gate, 'unverified': unverified,
+            'restoredStaging': finished.get('restoredStaging', [])}
 
 
 def preview(root, payload):
@@ -244,10 +327,12 @@ def run(payload):
         raise ValueError('cwd는 확인된 Git 루트 절대경로여야 합니다')
     if payload['action'] == 'preview':
         return preview(root, payload)
-    if payload['action'] == 'accept-risk':
-        return accept_risk(root, payload.get('target', 'worktree'))
     if payload['action'] == 'prepare':
         return prepare(root, payload)
+    if payload['action'] == 'commit':
+        return commit(root, payload)
+    if payload['action'] not in ('snapshot', 'stage', 'refresh-state', 'assert-excluded', 'restore', 'finish'):
+        raise ValueError(f'알 수 없는 action입니다: {payload["action"]}')
     index = Path(text(root, 'rev-parse', '--git-path', 'index'))
     index = index if index.is_absolute() else root / index
     index = index.parent.resolve() / index.name
@@ -266,6 +351,7 @@ def run(payload):
                 (snapshot / 'original.index').write_bytes(original)
             meta = {'root': str(root), 'index': str(index), 'head': identity(root),
                     'originalHash': digest(original), 'expectedHash': digest(original),
+                    'originalMtimeNs': index.stat().st_mtime_ns if original is not None else None,
                     'expectedEntries': semantic_index(root, index), 'excludes': []}
             save(snapshot, meta)
         return {'snapshot': str(snapshot), 'index': str(index)}
@@ -358,6 +444,7 @@ def run(payload):
                         original = index_bytes(index)
                         if original is not None:
                             staged_index.write_bytes(original)
+                            keep_time(staged_index, index.stat().st_mtime_ns)
                     if selected is None:
                         git(root, 'add', '-A', index=staged_index)
                     elif selected:
@@ -409,6 +496,7 @@ def run(payload):
                         rollback = temporary / 'before.index'
                         if before_publish is not None:
                             rollback.write_bytes(before_publish)
+                            keep_time(rollback, index.stat().st_mtime_ns)
                         if candidate is None:
                             index.unlink(missing_ok=True)
                         else:
@@ -447,6 +535,9 @@ def run(payload):
                             stream.write(original)
                             stream.flush()
                             os.fsync(stream.fileno())
+                        # 이전 버전이 만든 스냅샷에는 시각이 없다. 있으면 스냅샷 시점 시각으로 되돌린다.
+                        if meta.get('originalMtimeNs') is not None:
+                            keep_time(replacement, meta['originalMtimeNs'])
                         # Windows에서는 열린 파일의 rename이 불가능하므로 닫힌 사본을 교체한다.
                         os.replace(replacement, index)
                 meta['expectedHash'] = meta['originalHash']
@@ -459,33 +550,6 @@ def run(payload):
         # operation.lock 해제 뒤 이 실행의 빈 snapshot 디렉터리만 지운다. 다른 실행의 snapshot은 건드리지 않는다.
         shutil.rmtree(snapshot, ignore_errors=True)
     return result
-
-
-def accept_risk(root, target):
-    """Claude Code에서 실제 사용자 응답으로 받은 verify 미통과 커밋 위험 수용을 현재 트리에 묶는다.
-
-    훅 G3는 이 토큰의 트리가 현재 트리와 같으면 다시 묻지 않는다. 트리 지문은 Codex helper와 같은 계산(.git/objects 무쓰기)이다.
-    """
-    branch = text(root, 'symbolic-ref', '--short', 'HEAD')
-    token = root / '.dev' / branch.replace('/', '-') / 'verify-risk-accepted'
-    # .dev·작업 디렉터리·토큰이 링크(심볼릭 링크·junction)이거나 저장소 밖으로 해석되면 쓰지 않는다 — 링크를 따라 다른 파일을 덮지 않게 한다.
-    for path in (token.parent.parent, token.parent, token):
-        if path.is_symlink() or (path.exists() and os.path.normcase(str(path.resolve())) != os.path.normcase(str(path))):
-            raise ValueError(f'위험 수용 토큰 경로가 링크이거나 저장소 밖으로 해석됩니다: {path.relative_to(root).as_posix()}')
-    if target not in ('worktree', 'index'):
-        raise ValueError('커밋 예외는 작업 트리 또는 선택 스테이징에만 적용합니다')
-    proc = subprocess.run([sys.executable, str(Path(__file__).with_name('codex-fingerprint.py')), '--cwd', str(root),
-                           '--target', target],
-                          capture_output=True, timeout=60)
-    value = proc.stdout.decode('ascii', errors='replace').strip()
-    if proc.returncode or not re.fullmatch(r'[0-9a-f]+:[0-9a-f]{12}', value):
-        raise ValueError('트리 지문을 계산하지 못했습니다: ' + proc.stderr.decode('utf-8', errors='replace').strip())
-    tree = value.split(':')[1]
-    token.parent.mkdir(parents=True, exist_ok=True)
-    # 기존 작업 트리 표식은 tree 한 줄이다. 선택 인덱스의 명시적 수용만 따로 구분한다.
-    target_line = 'target: index\n' if target == 'index' else ''
-    token.write_text(f'tree: {tree}\n' + target_line, encoding='utf-8')
-    return {'token': token.relative_to(root).as_posix(), 'tree': tree}
 
 
 def assert_excluded(root, specs, index=None, base=None):

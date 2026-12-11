@@ -113,6 +113,19 @@ def selected_row_only(before, after, work_id):
     return before_lines[:position] == after_lines[:position] and before_lines[position + 1:] == after_lines[position + 1:]
 
 
+def current_branch(root):
+    """현재 브랜치 이름. detached HEAD이거나 확인하지 못하면 None.
+
+    --short는 같은 이름의 태그가 있으면 heads/<브랜치>를 돌려줘 실행 기록(.dev/<브랜치>)과 소유 판정을 놓친다 —
+    전체 이름에서 refs/heads/를 뗀다. 첫 커밋 전이면 rev-parse가 HEAD를 풀지 못하므로 symbolic-ref로 읽는다.
+    """
+    status, ref = git(root, "rev-parse", "--symbolic-full-name", "HEAD")
+    if status:
+        status, ref = git(root, "symbolic-ref", "-q", "HEAD")
+    ref = ref.strip()
+    return ref[len("refs/heads/"):] if not status and ref.startswith("refs/heads/") else None
+
+
 def existing_run(root, current, work_id, run_id):
     if not current or not run_id:
         return {}
@@ -171,8 +184,7 @@ def inspect(root, work_id, branch=None, run_id=None, claim_commit=None, check_ch
         raise ValueError("작업 ID는 W와 두 자리 이상 숫자로 작성하세요.")
     if run_id is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,79}", run_id):
         raise ValueError("run-id 형식이 잘못되었습니다.")
-    current_status, current = git(root, "symbolic-ref", "--quiet", "--short", "HEAD")
-    current = current.strip() if current_status == 0 else None
+    current = current_branch(root)
     remote = {"status": "not-requested"}
     if branch is not None:
         status, _ = git(root, "check-ref-format", f"refs/heads/{branch}")

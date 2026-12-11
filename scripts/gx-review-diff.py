@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""리뷰 diff/stat과 전체 변경 파일 목록을 읽기 전용으로 수집한다. stdin JSON 입력, 지정 파일에 diff 저장, stdout JSON은 요약만 출력."""
+"""리뷰 diff/stat과 전체 변경 파일 목록을 읽기 전용으로 수집한다. stdin JSON 입력, 지정 파일에 diff 저장, stdout JSON은 요약만 출력.
+
+diff는 줄이지 않고 맨 앞에 stat을 붙인다. 리뷰어는 Bash 없이 파일만 읽으므로 잘린 변경을 되찾을 수 없다.
+실패하면 출력 파일이 남지 않는다. 이전 실행의 diff가 남아 낡은 변경을 리뷰하지 않게 한다."""
 import json
 import os
 from pathlib import Path
@@ -30,6 +33,12 @@ def text(root, *args):
 
 
 def collect(payload):
+    target = payload['output']
+    if not isinstance(target, str) or not Path(target).is_absolute():
+        raise ValueError('output은 diff를 저장할 절대경로여야 합니다')
+    output_path = Path(target)
+    # 다른 입력을 확인하기 전에 이전 출력을 지운다. 이번 실행이 실패해도 낡은 diff가 리뷰어에게 가지 않는다.
+    output_path.unlink(missing_ok=True)
     root = Path(payload['cwd']).resolve()
     if not Path(payload['cwd']).is_absolute() or Path(text(root, 'rev-parse', '--show-toplevel').strip()).resolve() != root:
         raise ValueError('cwd는 Git 루트 절대경로여야 합니다')
@@ -39,9 +48,6 @@ def collect(payload):
     scope = payload.get('scope', 'diff')
     if scope not in ('diff', 'stat'):
         raise ValueError('scope는 diff 또는 stat입니다')
-    if not isinstance(payload['output'], str) or not Path(payload['output']).is_absolute():
-        raise ValueError('output은 diff를 저장할 절대경로여야 합니다')
-    output_path = Path(payload['output'])
     # 출력 파일이 저장소 안이면 직전 결과가 다음 diff에 섞이지 않도록 대상에서 뺀다.
     try:
         own = output_path.resolve().relative_to(root).as_posix()
@@ -61,7 +67,11 @@ def collect(payload):
         real = Path(text(root, 'rev-parse', '--git-path', 'index').strip())
         real = real if real.is_absolute() else root / real
         if real.is_file():
+            # 사본에 원본 index 시각을 둔다. 새 시각이면 Git이 그 초에 같은 크기로 고친 파일을 깨끗하다고 보고 diff에서 뺀다(racy-git).
+            # 시각을 먼저 읽는다. 그 사이 index가 바뀌어도 더 이른 시각이라 내용 비교가 늘 뿐 수정을 놓치지 않는다.
+            mtime = real.stat().st_mtime_ns
             temporary.write_bytes(real.read_bytes())
+            os.utime(temporary, ns=(mtime, mtime))
         else:
             git(root, 'read-tree', 'HEAD', index=temporary)
         if untracked:
@@ -69,24 +79,23 @@ def collect(payload):
                 index=temporary, stdin='\x00'.join(untracked).encode('utf-8'))
 
         def render(stat):
-            flags = ['--stat'] if stat else ['--binary']
+            # 이진 파일 내용은 리뷰에 쓸모가 없고 크기만 키우므로 "Binary files … differ" 한 줄로 둔다.
+            flags = ['--stat'] if stat else []
             return git(root, 'diff', *flags, ancestor, '--', '.', *excluded, index=temporary)
 
-        output = render(scope == 'stat')
-        reduced = False
-        if scope == 'diff' and len(output.splitlines()) >= 500:
-            scope, reduced = 'stat', True
-            output = render(True)
+        # 맨 앞의 stat으로 읽을 순서를 정하고, diff는 줄이지 않는다(리뷰어가 나눠 읽는다).
+        parts = [render(True)] if scope == 'stat' else [render(True), render(False)]
+        output = b'\n'.join(part for part in parts if part)
     if files:
         output += ('\n변경 파일 목록 (tracked + untracked):\n' + '\n'.join(files) + '\n').encode('utf-8')
         if scope == 'stat':
             output += '위는 요약입니다. 목록의 모든 파일을 직접 Read하여 확인하세요.\n'.encode('utf-8')
-    # 성공한 결과만 원자적으로 저장한다. 실패하면 기존 파일은 그대로 남는다.
+    # 성공한 결과만 원자적으로 저장한다. 이전 출력은 시작할 때 지웠으므로 실패하면 출력 파일이 없다.
     output_path.parent.mkdir(parents=True, exist_ok=True)
     partial = output_path.with_name(output_path.name + '.tmp')
     partial.write_bytes(output)
     os.replace(partial, output_path)
-    return {'scope': scope, 'reduced': reduced, 'files': files, 'untracked': untracked,
+    return {'scope': scope, 'files': files, 'untracked': untracked,
             'output': str(output_path), 'bytes': len(output), 'lines': len(output.splitlines())}
 
 
