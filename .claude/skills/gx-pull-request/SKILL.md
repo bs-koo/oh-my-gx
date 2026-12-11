@@ -22,6 +22,9 @@ allowed-tools:
   - Bash(mktemp:*)
   - Bash(cat:*)
   - Bash(rm -f:*)
+  # 검증 대상 확인·대상 브랜치 저장 스크립트 (Python 3.10+)
+  - Bash(python:*)
+  - Bash(python3:*)
   - AskUserQuestion
   - Skill
 ---
@@ -38,9 +41,9 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 - `gh`가 없거나 로그인돼 있지 않다(`gh auth status`). 사용자가 직접 `gh auth login`을 하도록 안내한다.
 - `origin`이 없거나 GitHub/GitHub Enterprise 저장소를 가리키지 않는다. detached HEAD다. 현재 브랜치가 대상 브랜치와 같다. 대상 브랜치보다 앞선 커밋이 없다.
-- **검증 전인 gx-tdd 작업**: 커밋이 확정된 뒤 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target head`가 `required`이면 `Skill("oh-my-gx:gx-verify", args="--target head")`를 통과시킨다. 미커밋 수정에서 얻은 결과는 커밋의 증거가 될 수 없다. 사용자가 검증 없이 올리라고 분명히 말했을 때만(Claude Code) 진행하고 Checklist에 `- [ ] 검증 미통과`를 넣는다.
+- **검증 전인 gx-tdd 작업**: 커밋이 확정된 뒤 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target head`가 `required`이면 `Skill("oh-my-gx:gx-verify", args="--target head")`를 통과시킨다. 미커밋 수정에서 얻은 결과는 커밋의 증거가 될 수 없다. 사용자가 검증 없이 올리라고 분명히 말했을 때만(Claude Code) 진행하고 Checklist에 `- [ ] 검증 미통과`를 넣는다. Codex는 중단한다.
 - `ralph.lock` 또는 진행 중인 `pipeline: gx-ralph`·`flags: --ralph`, 예전 범위 종료 기록(`scope-status: closed`, `current-step: 범위 종료 확인`)이 있다.
-- `check --target head`가 `commit-mismatch`이면 준비한 범위 밖의 내용이 이미 커밋 이력에 있다. 해당 커밋과 스냅샷을 사용자에게 알리고 push·PR을 중단한다.
+- `check --target head`가 `commit-mismatch`이면 준비한 범위 밖의 내용(저장소 커밋 훅이 고친 파일 등)이 이미 커밋 이력에 있다. 해당 커밋과 스냅샷을 사용자에게 알리고 push·PR을 중단한다. 사용자가 그 커밋 내용을 확인하고 유지하기로 하면 결과의 `unverifiedCommits`에 적힌 `marker` 파일을 지운 뒤 `--target head`로 다시 검증한다.
 
 `status: cancelled`인 작업은 막지 않는다. Checklist에 `- [ ] 검증 미통과(취소된 작업)`을 넣는다.
 
@@ -54,7 +57,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 4. `main`, `master`, `develop` 중 하나만 있으면 그 브랜치
 5. 여럿이면 현재 브랜치가 갈라져 나온 쪽(`git merge-base`가 가장 최근인 브랜치)
 
-5번으로도 가릴 수 없을 때만 묻는다. 이름은 영문자·숫자·`-`·`_`·`.`·`/`만 허용하고, 로컬이나 `origin`에 있는지 확인한다.
+5번으로도 가릴 수 없을 때만 묻는다. 후보마다 "이 브랜치(다음부터 기본값으로 저장)"와 "이번만"을 선택지로 두어 답 한 번으로 저장 여부까지 정한다. 이름은 영문자·숫자·`-`·`_`·`.`·`/`만 허용하고, 로컬이나 `origin`에 있는지 확인한다. 저장을 골랐으면 PR을 만든 뒤 `python <플러그인 루트>/scripts/codex-project-config.py --cwd <프로젝트 루트> --updates -`에 `{"conventions":{"baseBranch":"<이름>"}}`를 표준 입력으로 주어 저장하고 알린다(플러그인 루트는 이 SKILL.md 폴더 기준 `../../..`, 설정 파일이 없으면 이 키만 담아 만든다).
 
 ## 미커밋 변경
 

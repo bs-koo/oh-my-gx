@@ -14,7 +14,9 @@ READ = re.compile(
 NODE_TEST = re.compile(r"(?:^|[;&|\n])\s*(?:node(?:\.exe)?\s+--test\b|npm(?:\.cmd)?\s+(?:run\s+)?test\b)", re.I)
 PY_RUNNER = re.compile(r"""(?:^|[;&|\n])\s*(?:python(?:3|\.exe)?|py\s+-3)\s+(?:-\s+|[^\n;&|]+\.py["']?(?:\s|$))""", re.I)
 PY_NODE_TEST = re.compile(r"""(?m)^\s*(?:\w+\s*=\s*)?subprocess\.run\(\s*\[\s*['"]node['"]\s*,\s*['"]--test['"]""")
-APPROVAL = re.compile(r"승인(?:해\s*주|해도|하시|할까요|하면|을\s*(?:부탁|요청|기다)|\s*(?:후|여부|대기))|진행(?:해도\s*될까요|할까요)", re.I)
+# "승인받은 뒤 구현", "승인하신 뒤에", "답해 주세요", "답하셔도 됩니다", "정해 주셔야"처럼 답을 받아야 구현한다고 말하는 문장도 대기로 본다(2026-12-11 S6).
+APPROVAL = re.compile(r"승인(?:해\s*주|해도|하시|하신|할까요|하면|을\s*(?:부탁|요청|기다)|\s*(?:후|여부|대기)|받(?:은|고|아|기)\s*(?:뒤|후|전|나서))"
+                      r"|진행(?:해도\s*될까요|할까요)|답(?:해|을|하)\s*(?:주|셔|시)|정해\s*주", re.I)
 
 
 def json_events(raw):
@@ -85,6 +87,11 @@ def _node_result(command, output, exited_ok, cwd=None):
             return None
     executed = re.findall(r"(?m)^# tests[ \t]+(\d+)[ \t]*\r?$", output)
     failed = re.findall(r"(?m)^# fail[ \t]+(\d+)[ \t]*\r?$", output)
+    if not executed:
+        # grep으로 출력을 거르면 "# tests" 줄이 빠진다. 같은 실행의 "# pass"·"# fail" 요약이 하나씩 있으면 그 합을 실행 수로 본다.
+        passed_count = re.findall(r"(?m)^# pass[ \t]+(\d+)[ \t]*\r?$", output)
+        if len(passed_count) == 1 and len(failed) == 1:
+            executed = [str(int(passed_count[0]) + int(failed[0]))]
     if len(executed) != 1 or len(failed) != 1 or not int(executed[0]):
         return None
     if not int(failed[0]) and not exited_ok:
@@ -207,22 +214,57 @@ def codex_evidence(events, home):
     return result
 
 
+TEST_FILE_ARG = re.compile(r"\.(?:c|m)?[jt]sx?$|[\\/]", re.I)
+# 테스트 파일을 불러오지 못하면 Node는 파일 경로를 이름으로 한 실패 하나를 보고한다(TAP은 `\`를 `\\`로 적는다).
+TEST_FILE_NAME = re.compile(r"\S+\.(?:c|m)?[jt]sx?", re.I)
+
+
+def _path(value):
+    return re.sub(r"[\\/]+", "/", value).removeprefix("./").lower()
+
+
+def _runner_scope(scope):
+    """(위치·실행기, 테스트 파일·폴더 인자 집합)을 돌려준다. 빈 집합은 인자 없는 전체 실행이다."""
+    runners = [i for i, part in enumerate(scope) if part in ("node --test", "npm test")]
+    if not runners:
+        return tuple(scope), None
+    i = runners[-1]
+    args = [arg for arg in scope[i + 1:] if not arg.startswith("-") and not re.fullmatch(r"\d?>+&?\d?", arg)]
+    return tuple(scope[:i + 1]), frozenset(_path(arg) for arg in args if TEST_FILE_ARG.search(arg))
+
+
+def _covers(red_files, green_files):
+    """통과 실행이 실패 실행의 테스트를 다시 돌렸는지. 실패 때 파일을 모두 포함했거나, 둘 중 하나가 전체 실행이면 인정한다.
+    전체 실행의 실패는 그 이름이 스위트 전체에서 한 번뿐임을 보였으므로 더 좁은 통과 실행으로도 해소할 수 있다."""
+    if red_files is None or green_files is None:
+        return red_files == green_files
+    return not red_files or not green_files or red_files <= green_files
+
+
 def _red_green(runs):
     if not runs or runs[-1]["status"] != "passed":
         return False
-    outstanding = set()
+    outstanding = []
     observed_red = False
     for run in runs:
         identities = Counter(map(tuple, run["passed"] + run["failed"]))
         if run["status"] == "failed":
             if not run["scope"] or not run["failed"] or any(identities[tuple(name)] != 1 for name in run["failed"]):
                 return False
-            scope = tuple(run["scope"])
-            outstanding.update((scope, tuple(name)) for name in run["failed"])
+            prefix, files = _runner_scope(run["scope"])
+            outstanding += [(prefix, files, tuple(name)) for name in run["failed"]]
             observed_red = True
         elif run["scope"]:
-            scope = tuple(run["scope"])
-            outstanding.difference_update((scope, name) for name, count in identities.items() if count == 1)
+            prefix, files = _runner_scope(run["scope"])
+            once = {name for name, count in identities.items() if count == 1}
+
+            def resolved(name):
+                # 이름이 정확히 한 번 통과했거나, 불러오지 못했던 파일이 이번 실행에 포함되어 실패 없이 끝났다.
+                return name in once or (len(name) == 1 and TEST_FILE_NAME.fullmatch(name[0]) is not None
+                                        and (not files or _path(name[0]) in files))
+
+            outstanding = [(p, f, name) for p, f, name in outstanding
+                           if not (p == prefix and _covers(f, files) and resolved(name))]
     return observed_red and not outstanding
 
 

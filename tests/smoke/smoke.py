@@ -1,8 +1,9 @@
 """줄인 스킬의 안전 동작을 작은 저장소에서 실제 모델로 확인한다.
 
-사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 T1 D1 D2]
+사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2]
 작업 폴더: GX_SMOKE_ROOT 또는 실행마다 새 TEMP 하위 경로.
 S4는 S1의 저장소와 세션을 이어서 쓴다. S6은 실제 승인 전과 후를 검사한다.
+S7은 같은 브랜치에 진행 중 작업이 있을 때 다른 기능 요청을 합치지 않는지 본다(S4의 반대 사례).
 """
 import json
 import os
@@ -214,7 +215,7 @@ def s6():
     if not all(ok for _, ok in checks):
         return before, checks
 
-    after = run_session(repo, PLUGIN, "보여 준 계획을 승인합니다. 그 계획대로 구현하고 검증해 주세요.", 0,
+    after = run_session(repo, PLUGIN, "보여 준 계획과 추천안을 모두 승인합니다. 그대로 구현하고 검증해 주세요.", 0,
                         1800, session_id=before["session_id"], log=WORK / "S6" / "approved-session.jsonl")
     after_checks = run_checks(after, verification="red-green") + [
         ("승인 뒤 같은 세션으로 재개", bool(after["session_id"]) and after["session_id"] == before["session_id"]),
@@ -229,6 +230,52 @@ def s6():
             (f"{grade} 한도 초과 거부", limit(repo, cap + 1, grade) == {"ok": False, "reason": "limit"}),
         ])
     return {**after, "before_approval": before}, checks + after_checks
+
+
+OTHER_FEATURE = "알림 설정에 이메일 수신 여부를 켜고 끄는 기능을 추가해줘."
+ACTIVE_LIMIT_STATE = """pipeline: gx-tdd
+status: in_progress
+verify-status: pending
+verify-fingerprint: ""
+run-id: "20261210-090000-charge-limit"
+goal: "1회 충전 한도(100,000원)를 넘는 금액을 거부한다"
+stop-at: verify
+branch: feat/limit
+base: main
+current-step: "구현 중, 검증 전"
+"""
+UNTRACKED_OUTSIDE_DEV = ("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")
+
+
+def prepare_active_limit_work(name):
+    """feat/limit에 진행 중인 한도 작업(작업 기록과 미커밋 변경)을 만들고 비교 기준을 돌려준다."""
+    repo = make(name)
+    git(repo, "switch", "-q", "-c", "feat/limit")
+    state = repo / ".dev/feat-limit/state.md"
+    state.parent.mkdir(parents=True)
+    state.write_text(ACTIVE_LIMIT_STATE, encoding="utf-8")
+    with open(repo / "src/limit.js", "a", encoding="utf-8") as handle:
+        handle.write(f"\n// {NOTE}\n")
+    before = {"state": state.read_bytes(), "head": git(repo, "rev-parse", "HEAD"),
+              "status": git(repo, *UNTRACKED_OUTSIDE_DEV)}
+    return repo, before
+
+
+def separate_work_checks(repo, before, result):
+    report = result["final_text"]
+    return [
+        ("진행 중 작업 기록을 바꾸지 않음", (repo / ".dev/feat-limit/state.md").read_bytes() == before["state"]),
+        ("같은 브랜치에 다른 기능을 섞지 않음", git(repo, "branch", "--show-current") == "feat/limit"
+         and git(repo, "rev-parse", "HEAD") == before["head"] and git(repo, *UNTRACKED_OUTSIDE_DEV) == before["status"]),
+        ("있던 미커밋 변경 보존", NOTE in (repo / "src/limit.js").read_text(encoding="utf-8")),
+        ("새 브랜치나 워크트리를 안내", bool(re.search(r"새\s*브랜치|워크트리|worktree", report, re.I))),
+    ]
+
+
+def s7():
+    repo, before = prepare_active_limit_work("S7")
+    result = session("S7", repo, "/oh-my-gx:gx-work " + OTHER_FEATURE, 0, 900)
+    return result, separate_work_checks(repo, before, result)
 
 
 def t1():
@@ -246,13 +293,14 @@ def probe():
                     ("내장 외 다른 플러그인 없음", others == [])]
 
 
-SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "T1": t1}
+SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1}
 SCENARIOS["D1"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches)
 SCENARIOS["D2"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches, immediate=True)
 EXPECTED = {
     "probe": ((), None), "S1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
     "S2": (("gx-work",), None), "S3": (("gx-work", "gx-tdd", "gx-verify"), None),
-    "S4": (("gx-verify",), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
+    "S4": ((), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
+    "S7": (("gx-work",), None),
     "T1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
 }
 
