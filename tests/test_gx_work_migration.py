@@ -34,7 +34,7 @@ class UnifiedDistributionTests(unittest.TestCase):
 
     def test_removed_unattended_runtime_is_not_distributed(self):
         skills = ROOT / ".claude/skills"
-        self.assertEqual(len(list(skills.glob("gx-*/SKILL.md"))), 16)
+        self.assertEqual(len(list(skills.glob("gx-*/SKILL.md"))), 13)
         for relative in (".claude/skills/gx-ralph", ".claude/skills/gx-ralph-iterate",
                          "scripts/gx-ralph.sh", "scripts/test-gx-ralph.sh"):
             self.assertFalse((ROOT / relative).exists(), relative)

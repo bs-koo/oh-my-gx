@@ -1,11 +1,10 @@
-"""gx-work 전수조사(2026-11-09) helper 회귀: F01·F04·F06~F17·F25·F30·F36과 독립 리뷰 지적."""
+"""gx-work 전수조사(2026-11-09) helper 회귀 중 route·cancel·질문 기록에 남은 것: F06~F10·F12·F13·F15~F17·F30·F36과
+독립 리뷰 지적."""
 
 import base64
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,74 +13,19 @@ from unittest import mock
 import uuid
 
 from codex_test_support import ROOT, load
-from test_gx_work import configure, plan
+from test_gx_work import configure
 
 
 work = load("gx_work_audit", "scripts/gx-work.py")
 gate = load("gx_work_audit_question", "scripts/codex-question.py")
 SCRIPT = ROOT / "scripts" / "gx-work.py"
 QUESTION = ROOT / "scripts" / "codex-question.py"
-LISTS = ("sources", "decisions", "unresolved", "requirements", "context-paths", "observed-facts", "questions")
-RELEASED = "6ef7517"
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
-                                     separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-def legacy_v1(root, source, run_id, *, stop_at="verify", approval=None, entry=None,
-              question_set_id=None, kind="request"):
-    """3.0.0 helper(main 6ef7517)가 저장한 v1 인계를 같은 계산으로 재현한다."""
-    path = Path(source).resolve()
-    root = Path(root).resolve()
-    value = json.loads(path.read_text(encoding="utf-8"))
-    fingerprint = digest({"input": value, "file": str(path), "kind": kind, "project-root": str(root),
-                          "run-id": run_id, "stop-at": stop_at})
-    ready = bool(entry)
-    readonly = stop_at in ("understand", "plan")
-    entry_fingerprint = digest({"scope": fingerprint, "request-source": approval or entry,
-                                "source": entry, "question-set-id": question_set_id})
-    result = {
-        "schema-version": 1, "origin": "gx-work", "handoff-kind": kind, "run-id": run_id,
-        "project-root": str(root), "input-sha256": fingerprint, "goal": value["goal"],
-        "intent": stop_at if readonly else "implement", "stop-at": stop_at,
-        "plan-file": str(path) if kind == "plan" else None,
-        "request-file": str(path) if kind == "request" else None, "work-id": value.get("work-id"),
-        "approval": {"status": "approved" if approval or entry else "unconfirmed", "source": approval or entry},
-        "entry-approval": {"status": "approved" if ready else "unconfirmed", "source": entry,
-                           "question-set-id": question_set_id,
-                           "scope-sha256": entry_fingerprint if ready else None},
-        "ready-for-tdd": ready, "read-only": readonly, "execution-authorized": ready and not readonly,
-    }
-    for key in LISTS:
-        result[key] = value.get(key, [])
-    return result
-
-
-def entry_question():
-    return {"id": "gx_work_tdd_entry", "header": "TDD 진입", "question": "위 범위를 gx-tdd로 구체화·개발할까요?",
-            "options": [{"label": "gx-tdd로 진행", "description": "제시한 범위로 진행합니다"},
-                        {"label": "여기서 종료", "description": "개발로 넘어가지 않습니다"}]}
-
-
-def followup_questions():
-    """Codex 분할 진입 질문의 둘째 세트(모드·프로파일)."""
-    return [{"id": "gx_work_mode", "header": "모드", "question": "어떤 과정으로 진행할까요?",
-             "options": [{"label": "전체 (Recommended)", "description": "PRD·설계부터"},
-                         {"label": "핵심", "description": "AC와 경량 계획"}]},
-            {"id": "gx_work_model_profile", "header": "프로파일", "question": "에이전트 모델을 어떻게 쓸까요?",
-             "options": [{"label": "표준 (Recommended)", "description": "기본 모델"},
-                         {"label": "에코", "description": "검토 역할을 sonnet으로"}]}]
-
-
-def followup(case, slug, run_id, goal, mode="핵심", profile="에코"):
-    """같은 dev-dir에 둘째 세트를 등록하고 실제 답을 기록한다. 질문세트 id를 반환한다."""
-    identifier = gate.run("register", case.root, ".dev/" + slug, {"phase": "work-entry", "goal": goal,
-                          "run_id": run_id, "questions": followup_questions()})[0]["question_set_id"]
-    gate.run("answer", case.root, ".dev/" + slug, {"question_set_id": identifier, "answers": {
-        "gx_work_mode": {"answers": [mode]}, "gx_work_model_profile": {"answers": [profile]}}})
-    return identifier
+def sample_question():
+    return {"id": "plan_approval", "header": "계획 확인", "question": "이 계획으로 진행할까요?",
+            "options": [{"label": "승인", "description": "계획대로 구현합니다"},
+                        {"label": "수정 요청", "description": "계획을 고친 뒤 다시 묻습니다"}]}
 
 
 class Project(unittest.TestCase):
@@ -104,34 +48,9 @@ class Project(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
         return path
 
-    def request(self, value=None, name=".dev/run-1/intake.json", raw=None):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if raw is not None:
-            path.write_bytes(raw)
-        else:
-            path.write_text(json.dumps(value or {"goal": "결제 한도"}, ensure_ascii=False), encoding="utf-8")
-        return path
-
-    def save(self, value, name=".dev/run-1/handoff.json"):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-        return path
-
     def register(self, slug, **context):
-        registration = {"phase": "work-entry", "questions": [entry_question()], **context}
+        registration = {"phase": "plan", "questions": [sample_question()], **context}
         return gate.run("register", self.root, ".dev/" + slug, registration)[0]["question_set_id"]
-
-    def answered(self, slug, selection="gx-tdd로 진행", **context):
-        identifier = self.register(slug, **context)
-        gate.run("answer", self.root, ".dev/" + slug,
-                 {"question_set_id": identifier, "answers": {"gx_work_tdd_entry": {"answers": [selection]}}})
-        return identifier
-
-    def marker_line(self, slug, identifier):
-        text = (self.root / ".dev" / slug / "decisions.md").read_text(encoding="utf-8")
-        return next(line for line in text.splitlines() if line.startswith(f"<!-- gx-question:{identifier}:"))
 
     def snapshot(self):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
@@ -140,195 +59,6 @@ class Project(unittest.TestCase):
     def cli(self, script, *args):
         process = subprocess.run([sys.executable, str(script), *map(str, args)], capture_output=True, timeout=60)
         return process.returncode, process.stdout.decode("utf-8"), process.stderr.decode("utf-8")
-
-
-class F01WorkIdTests(Project):
-    def test_work_ids_with_two_or_more_ascii_digits_are_accepted(self):
-        for work_id in ("W01", "W99", "W100", "W118", "W1000"):
-            with self.subTest(work_id=work_id):
-                path = self.request({"goal": "기능", "work-id": work_id})
-                self.assertEqual(work.handoff(request_path=path, project_root=self.root, run_id="run-1")["work-id"],
-                                 work_id)
-
-    def test_short_fullwidth_hyphen_and_other_digit_work_ids_are_rejected_with_expected_format(self):
-        for work_id in ("W1", "W０１", "W-01", "w01", "W01a", "W 01", "W١٢"):
-            with self.subTest(work_id=work_id):
-                path = self.request({"goal": "기능", "work-id": work_id})
-                with self.assertRaises(ValueError) as caught:
-                    work.handoff(request_path=path, project_root=self.root, run_id="run-1")
-                message = str(caught.exception)
-                for needle in ("work-id", work_id, "두 자리 이상"):
-                    self.assertIn(needle, message)
-
-    def test_validate_plan_applies_the_same_work_id_rule(self):
-        value = plan()
-        value["work-id"] = "W118"
-        self.assertEqual(work.validate_plan(value), [])
-        value["work-id"] = "W1"
-        self.assertTrue(any(issue["path"] == "work-id" for issue in work.validate_plan(value)))
-
-
-class F04HandoffV2Tests(Project):
-    def ready(self, **extra):
-        path = self.request({"goal": "결제 한도"})
-        return work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                            approval_source="u1: 구현해줘", entry_approval_source="u3: gx-tdd로 진행", **extra)
-
-    def test_new_handoff_is_v2_with_project_relative_pointer(self):
-        result = self.ready()
-        self.assertEqual(result["schema-version"], 2)
-        self.assertEqual(result["request-file"], ".dev/run-1/intake.json")
-        self.assertIsNone(result["plan-file"])
-        self.assertEqual(result["project-root"], str(self.root))
-        self.assertTrue(result["ready-for-tdd"])
-
-    def test_relative_pointer_is_resolved_from_project_root(self):
-        self.request()
-        result = work.handoff(request_path=".dev/run-1/intake.json", project_root=self.root, run_id="run-1",
-                              entry_approval_source="u3: 진행")
-        self.assertEqual(result["request-file"], ".dev/run-1/intake.json")
-        self.assertTrue(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-
-    def test_moved_project_validates_without_reissue(self):
-        self.save(self.ready())
-        moved = Path(tempfile.mkdtemp(prefix="gx-work-moved-")).resolve()
-        self.addCleanup(shutil.rmtree, moved, True)
-        shutil.copytree(self.root, moved / "renamed project")
-        checked = work.validate_handoff(moved / "renamed project/.dev/run-1/handoff.json", moved / "renamed project")
-        self.assertTrue(checked["ready-for-tdd"], checked)
-        self.assertEqual(checked["run-id"], "run-1")
-        # 옮긴 v2를 재발급해도(종료점 변경과 함께여도) 위치 변경을 relocated로 남긴다.
-        result = work.reissue(moved / "renamed project/.dev/run-1/handoff.json", moved / "renamed project",
-                              stop_at="pr", change_source="u9: PR까지")
-        self.assertTrue(result["relocated"])
-        self.assertEqual(result["project-root"], str(moved / "renamed project"))
-
-    def test_v2_project_root_is_display_only_but_v1_binds_it(self):
-        changed = self.ready()
-        changed["project-root"] = str(self.root.parent)
-        self.assertTrue(work.validate_handoff(self.save(changed), self.root)["ready-for-tdd"])
-        legacy = legacy_v1(self.root, self.root / ".dev/run-1/intake.json", "run-1", entry="u3: 진행")
-        legacy["project-root"] = str(self.root.parent)
-        self.assertFalse(work.validate_handoff(self.save(legacy), self.root)["ready-for-tdd"])
-
-    def test_released_v1_handoffs_still_validate(self):
-        request = self.request({"goal": "결제 한도", "work-id": "W01"})
-        plan_file = self.root / ".dev/run-2/plan.json"
-        plan_file.parent.mkdir(parents=True)
-        plan_file.write_text(json.dumps(plan()), encoding="utf-8")
-        cases = (
-            (request, "request", "verify", "gx_work_tdd_entry"),
-            (request, "request", "pr", None),
-            (plan_file, "plan", "commit", "q-entry"),
-            (request, "request", "plan", None),
-        )
-        for source, kind, stop_at, question in cases:
-            with self.subTest(kind=kind, stop_at=stop_at):
-                value = legacy_v1(self.root, source, "legacy-run", stop_at=stop_at, approval="u1: 요청",
-                                  entry="u3: 진행", question_set_id=question, kind=kind)
-                checked = work.validate_handoff(self.save(value, ".dev/legacy/handoff.json"), self.root)
-                self.assertTrue(checked["ready-for-tdd"], checked)
-                self.assertEqual((checked["run-id"], checked["stop-at"]), ("legacy-run", stop_at))
-
-    def test_v1_replica_matches_the_released_helper(self):
-        source = subprocess.run(["git", "-C", str(ROOT), "show", f"{RELEASED}:scripts/gx-work.py"],
-                                capture_output=True)
-        if source.returncode != 0:
-            self.skipTest("기준 커밋을 읽을 수 없는 체크아웃")
-        released_path = self.root / "released_gx_work.py"
-        released_path.write_bytes(source.stdout)
-        spec = importlib.util.spec_from_file_location("released_gx_work", released_path)
-        released = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(released)
-        request = self.request({"goal": "결제 한도", "work-id": "W01", "sources": [{"path": "a.md"}]})
-        expected = released.handoff(request_path=request, project_root=self.root, run_id="run-1", stop_at="pr",
-                                    approval_source="u1", entry_approval_source="u3", question_set_id="q-entry")
-        self.assertEqual(legacy_v1(self.root, request, "run-1", stop_at="pr", approval="u1", entry="u3",
-                                   question_set_id="q-entry"), expected)
-
-    def test_run_id_format_is_checked(self):
-        self.request()
-        for bad in ("ab", "-run", ".run", "run 1", "실행-1", "a" * 81, "run/1"):
-            with self.subTest(run_id=bad), self.assertRaises(ValueError) as caught:
-                work.handoff(request_path=".dev/run-1/intake.json", project_root=self.root, run_id=bad)
-            self.assertIn("run-id", str(caught.exception))
-        for good in ("run-1", "20261109-153000-pay-limit", str(uuid.uuid4()), "a.b_c-d"):
-            with self.subTest(run_id=good):
-                self.assertEqual(work.handoff(request_path=".dev/run-1/intake.json", project_root=self.root,
-                                              run_id=good)["run-id"], good)
-
-
-class F04ReissueTests(Project):
-    def prepared(self, stop_at="verify", entry="u3: gx-tdd로 진행"):
-        path = self.request({"goal": "결제 한도"})
-        return self.save(work.handoff(request_path=path, project_root=self.root, run_id="run-1", stop_at=stop_at,
-                                      approval_source="u1: 구현해줘", entry_approval_source=entry))
-
-    def test_endpoint_change_requires_actual_decision_and_keeps_run(self):
-        handoff = self.prepared()
-        before = handoff.read_bytes()
-        snapshot = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "change-source"):
-            work.reissue(handoff, self.root, stop_at="pr")
-        result = work.reissue(handoff, self.root, stop_at="pr", change_source="u9: 이어서 PR까지")
-        self.assertEqual(self.snapshot(), snapshot)
-        self.assertEqual((result["run-id"], result["stop-at"], result["schema-version"]), ("run-1", "pr", 2))
-        self.assertEqual(result["entry-approval"]["source"], "u9: 이어서 PR까지")
-        self.assertEqual(result["approval"]["source"], "u1: 구현해줘")
-        self.assertEqual(result["reissued-from-sha256"], hashlib.sha256(before).hexdigest())
-        self.assertFalse(result["relocated"])
-        self.save(result)
-        checked = work.validate_handoff(handoff, self.root)
-        self.assertTrue(checked["ready-for-tdd"], checked)
-        self.assertEqual(checked["stop-at"], "pr")
-
-    def test_relocated_v1_is_reissued_as_v2_keeping_entry_approval(self):
-        request = self.request({"goal": "결제 한도"})
-        self.save(legacy_v1(self.root, request, "run-1", approval="u1: 요청", entry="u3: 진행",
-                            question_set_id="gx_work_tdd_entry"))
-        moved = Path(tempfile.mkdtemp(prefix="gx-work-moved-")).resolve() / "other worktree"
-        self.addCleanup(shutil.rmtree, moved.parent, True)
-        shutil.copytree(self.root, moved)
-        handoff = moved / ".dev/run-1/handoff.json"
-        self.assertFalse(work.validate_handoff(handoff, moved)["ready-for-tdd"])
-        result = work.reissue(handoff, moved)
-        self.assertEqual((result["schema-version"], result["run-id"], result["stop-at"]), (2, "run-1", "verify"))
-        self.assertTrue(result["relocated"])
-        self.assertEqual(result["entry-approval"]["source"], "u3: 진행")
-        self.assertEqual(result["request-file"], ".dev/run-1/intake.json")
-        handoff.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
-        self.assertTrue(work.validate_handoff(handoff, moved)["ready-for-tdd"])
-
-    def test_changed_request_is_a_new_entry_not_a_reissue(self):
-        handoff = self.prepared()
-        self.request({"goal": "다른 기능"})
-        with self.assertRaisesRegex(ValueError, "새 진입"):
-            work.reissue(handoff, self.root)
-        with self.assertRaisesRegex(ValueError, "새 진입"):
-            work.reissue(handoff, self.root, stop_at="pr", change_source="u9: PR까지")
-
-    def test_readonly_or_unapproved_handoff_is_not_widened(self):
-        with self.assertRaises(ValueError):
-            work.reissue(self.prepared(stop_at="plan"), self.root, stop_at="verify", change_source="u9: 구현까지")
-        unapproved = self.save(work.handoff(request_path=".dev/run-1/intake.json", project_root=self.root,
-                                            run_id="run-1"))
-        with self.assertRaisesRegex(ValueError, "진입"):
-            work.reissue(unapproved, self.root, stop_at="pr", change_source="u9: PR까지")
-
-    def test_cli_reissue_success_and_errors(self):
-        handoff = self.prepared()
-        code, out, err = self.cli(SCRIPT, "reissue", "--handoff", handoff, "--project-root", self.root,
-                                  "--stop-at", "commit")
-        self.assertEqual((code, err), (2, ""))
-        failure = json.loads(out)
-        self.assertIn("change-source", failure["error"])
-        self.assertFalse(failure["ready-for-tdd"])
-        code, out, err = self.cli(SCRIPT, "reissue", "--handoff", handoff, "--project-root", self.root,
-                                  "--stop-at", "commit", "--change-source", "u9: 커밋까지")
-        self.assertEqual((code, err), (0, ""))
-        result = json.loads(out)
-        self.assertEqual((result["stop-at"], result["run-id"]), ("commit", "run-1"))
-        self.assertEqual(result["reissued-from-sha256"], hashlib.sha256(handoff.read_bytes()).hexdigest())
 
 
 class F06GitStateTests(Project):
@@ -342,9 +72,6 @@ class F06GitStateTests(Project):
             with self.subTest(intent=intent):
                 result = work.route(self.root, intent, goal="새 기능")
                 self.assertEqual(result["action"], "detached-head")
-                self.assertTrue(result["read-only"])
-                self.assertIsNone(result["skill"])
-        self.assertEqual(work.route(self.root, "status")["action"], "status")
         self.assertEqual(self.snapshot(), before)
 
     def test_git_failure_other_than_not_a_repository_is_an_error(self):
@@ -383,7 +110,7 @@ class F07PendingOwnershipTests(Project):
         path = self.root / ".dev" / slug / "pending-question.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"version": 1, "question_set_id": str(uuid.uuid4()), "phase": "design",
-                                    "questions": [entry_question()]}, ensure_ascii=False), encoding="utf-8")
+                                    "questions": [sample_question()]}, ensure_ascii=False), encoding="utf-8")
         return path
 
     def test_completed_run_pending_is_only_reported_as_stale(self):
@@ -406,8 +133,6 @@ class F07PendingOwnershipTests(Project):
             with self.subTest(intent=intent):
                 result = work.route(self.root, intent)
                 self.assertEqual(result["action"], "migration-required")
-                self.assertTrue(result["read-only"])
-
     def test_active_tdd_pending_waits_with_run_identity(self):
         self.git()
         self.state()
@@ -425,7 +150,6 @@ class F08ScopeBeforeEndpointTests(Project):
         result = work.route(self.root, "implement", stop_at="pr", goal="새 정산 보고서")
         self.assertEqual(result["action"], "scope-review-required")
         self.assertEqual((result["stop-at"], result["requested-stop-at"]), ("commit", "pr"))
-        self.assertTrue(result["requires-user-decision"])
 
     def test_endpoint_change_on_resume_is_reported_without_expanding(self):
         self.git()
@@ -438,9 +162,8 @@ class F08ScopeBeforeEndpointTests(Project):
 
     def test_every_route_result_keeps_requested_endpoint(self):
         self.git()
-        for intent, stop_at in (("implement", "pr"), ("understand", None), ("plan", "plan"), ("status", None),
-                                ("resume", "commit")):
-            with self.subTest(intent=intent):
+        for intent, stop_at in (("implement", "pr"), ("implement", None), ("resume", None), ("resume", "commit")):
+            with self.subTest(intent=intent, stop_at=stop_at):
                 self.assertEqual(work.route(self.root, intent, stop_at=stop_at)["requested-stop-at"], stop_at)
         self.state(pipeline="gx-dev")
         self.assertEqual(work.route(self.root, "implement", stop_at="pr")["requested-stop-at"], "pr")
@@ -449,14 +172,6 @@ class F08ScopeBeforeEndpointTests(Project):
 
 
 class F09RetiredRequestTests(Project):
-    def test_readonly_intents_are_not_blocked_by_mentions(self):
-        for intent in ("understand", "plan", "status"):
-            for goal in ("--ralph 지원이 왜 중단됐는지 설명해줘", "랄프로 개발해줘"):
-                with self.subTest(intent=intent, goal=goal):
-                    result = work.route(self.root, intent, goal=goal)
-                    self.assertEqual(result["action"], intent)
-                    self.assertTrue(result["read-only"])
-
     def test_paths_filenames_and_management_requests_are_not_execution(self):
         for goal in ("scripts/gx-ralph.sh 파일 삭제해줘", "gx-ralph.sh 지워줘",
                      ".claude/skills/gx-ralph-iterate/SKILL.md 정리해줘", "`/gx-ralph` 스킬 파일 지워줘",
@@ -514,99 +229,27 @@ class F10EncodingTests(Project):
         self.assertEqual((result["action"], result["existing-pipeline"], result["run-id"]),
                          ("resume", "gx-tdd", "old-run"))
 
-    def test_bom_json_inputs_are_accepted(self):
-        path = self.request(raw=b"\xef\xbb\xbf" + json.dumps({"goal": "기능"}, ensure_ascii=False).encode("utf-8"))
-        result = work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                              entry_approval_source="u3: 진행")
-        self.assertTrue(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-
     def test_utf16_inputs_are_rejected_with_a_clear_message(self):
-        path = self.request(raw=json.dumps({"goal": "기능"}, ensure_ascii=False).encode("utf-16"))
+        self.git()
+        path = self.state()
+        path.write_bytes(path.read_text(encoding="utf-8").encode("utf-16"))
         with self.assertRaises(ValueError) as caught:
-            work.handoff(request_path=path, project_root=self.root, run_id="run-1")
+            work.route(self.root, "resume")
         self.assertIn("UTF-8", str(caught.exception))
-        code, out, err = self.cli(SCRIPT, "validate-plan", "--plan", path)
+        code, out, err = self.cli(SCRIPT, "route", "--project-root", self.root, "--intent", "resume")
         self.assertEqual((code, err), (2, ""))
         self.assertIn("UTF-8", json.loads(out)["error"])
 
 
-class F11QuestionBindingTests(Project):
-    def test_pending_question_set_cannot_approve_entry(self):
-        path = self.request()
-        identifier = self.register("run-1")
-        with self.assertRaisesRegex(ValueError, "응답"):
-            work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                         entry_approval_source="u3: 진행", question_set_id=identifier)
-
-    def test_fabricated_or_unrecorded_question_set_is_rejected(self):
-        path = self.request()
-        for identifier in ("gx_work_tdd_entry", str(uuid.uuid4())):
-            with self.subTest(identifier=identifier), self.assertRaises(ValueError) as caught:
-                work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                             entry_approval_source="u3: 진행", question_set_id=identifier)
-            self.assertIn("question-set-id", str(caught.exception))
-
-    def test_answered_question_set_is_accepted_and_revalidated(self):
-        self.git()
-        path = self.request()
-        # 리뷰 1: 인계 run의 디렉토리(.dev/run-1) 기록이거나 영수증의 run_id가 인계 run-id와 같아야 한다.
-        for slug, context in (("run-1", {}), ("feature-limit", {"run_id": "run-1"})):
-            with self.subTest(slug=slug):
-                identifier = self.answered(slug, **context)
-                result = work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                                      entry_approval_source="u3: gx-tdd로 진행", question_set_id=identifier)
-                self.assertTrue(result["ready-for-tdd"])
-                self.assertTrue(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-
-    def test_route_does_not_ask_again_after_a_recorded_entry_answer(self):
-        self.git()
-        identifier = self.answered("feature-limit", goal="결제 한도 구현", run_id="run-1")
-        result = work.route(self.root, "implement", goal="결제 한도 구현")
-        self.assertEqual(result["action"], "implement")
-        self.assertTrue(result["entry-answer-recorded"])
-        # A5: 진입 답만 있고 둘째 세트(모드·프로파일) 답이 없으면 그 질문만 다시 묻게 한다.
-        self.assertTrue(result["requires-user-decision"])
-        self.assertEqual(result["entry-followup-missing"], ["gx_work_mode", "gx_work_model_profile"])
-        self.assertEqual((result["answered-question-set-id"], result["answered-run-id"]), (identifier, "run-1"))
-        followup(self, "feature-limit", "run-1", "결제 한도 구현")
-        result = work.route(self.root, "implement", goal="결제 한도 구현")
-        self.assertFalse(result["requires-user-decision"])
-        self.assertNotIn("entry-followup-missing", result)
-        self.assertEqual(result["answered-choices"], {"mode": "core", "model-profile": "eco"})
-        self.assertEqual(result["answered-selection"], ["gx-tdd로 진행"])
-        self.assertTrue(work.route(self.root, "implement", goal="다른 기능")["requires-user-decision"])
-
-    def test_completed_run_handoff_is_not_reused(self):
-        self.git()
-        path = self.request()
-        handoff = self.save(work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                                         entry_approval_source="u3: 진행"))
-        self.assertTrue(work.validate_handoff(handoff, self.root)["ready-for-tdd"])
-        self.state(status="completed", run_id="run-1")
-        checked = work.validate_handoff(handoff, self.root)
-        self.assertFalse(checked["ready-for-tdd"])
-        self.assertIn("완료", checked["error"])
-        with self.assertRaisesRegex(ValueError, "완료"):
-            work.reissue(handoff, self.root, stop_at="pr", change_source="u9: PR까지")
-
-
-class F12PlanConsistencyTests(Project):
-    def test_validate_plan_and_handoff_agree_on_shared_fields(self):
-        for key, value in (("sources", "문자열"), ("requirements", {"domain": "계량기"}), ("work-id", "W1"),
-                           ("execution-method", "auto"), ("model-profile", "fast")):
-            with self.subTest(key=key):
-                document = plan()
-                document[key] = value
-                self.assertTrue(any(issue["path"] == key for issue in work.validate_plan(document)))
-                path = self.request(document, ".dev/run-1/plan.json")
-                with self.assertRaises(ValueError):
-                    work.handoff(path, project_root=self.root, run_id="run-1")
-
+class F12DuplicateKeyTests(Project):
     def test_duplicate_json_keys_are_rejected(self):
-        path = self.request(raw='{"goal": "기능", "goal": "다른 기능"}'.encode("utf-8"))
+        self.git()
+        pending = self.root / ".dev/feature-limit/pending-question.json"
+        pending.parent.mkdir(parents=True)
+        pending.write_text('{"phase": "plan", "phase": "design"}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "중복"):
-            work.handoff(request_path=path, project_root=self.root, run_id="run-1")
-        code, out, err = self.cli(SCRIPT, "validate-plan", "--plan", path)
+            work.route(self.root, "implement", goal="새 기능")
+        code, out, err = self.cli(SCRIPT, "route", "--project-root", self.root, "--intent", "implement")
         self.assertEqual((code, err), (2, ""))
         self.assertIn("중복", json.loads(out)["error"])
 
@@ -642,44 +285,16 @@ class F13StateParsingTests(Project):
                     work.route(self.root, "resume")
                 for needle in ("stop-at", "verify"):
                     self.assertIn(needle, str(caught.exception))
-                self.assertEqual(work.route(self.root, "status")["action"], "status")
-
-
-class F14RequestBlockingTests(Project):
-    def test_blocking_unresolved_and_conflicting_decisions_block_request_handoff(self):
-        # 리뷰 4: 결정 충돌은 gx-context intake와 같이 근거 있는 explicit끼리이며 차단 impact일 때만 차단한다.
-        cases = ({"unresolved": [{"topic": "한도", "blocking": True}]},
-                 {"decisions": [{"topic": "인증", "value": "세션", "status": "explicit", "source": "u1",
-                                 "impact": "architecture"},
-                                {"topic": "인증", "value": "JWT", "status": "explicit", "source": "u2",
-                                 "impact": "architecture"}]},
-                 {"unresolved": [{"topic": "한도"}]})
-        for extra in cases:
-            with self.subTest(extra=extra):
-                path = self.request({"goal": "기능", **extra})
-                with self.assertRaises(ValueError) as caught:
-                    work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                                 entry_approval_source="u3: 진행")
-                self.assertTrue(caught.exception.issues)
-                code, out, err = self.cli(SCRIPT, "handoff", "--request", path, "--project-root", self.root,
-                                          "--run-id", "run-1", "--entry-approval-source", "u3: 진행")
-                self.assertEqual((code, err), (2, ""))
-                failure = json.loads(out)
-                self.assertFalse(failure["ready-for-tdd"])
-                self.assertTrue(failure["issues"])
-
-    def test_non_blocking_unresolved_is_preserved(self):
-        path = self.request({"goal": "기능", "unresolved": [{"topic": "문구", "blocking": False}]})
-        result = work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                              entry_approval_source="u3: 진행")
-        self.assertTrue(result["ready-for-tdd"])
-        self.assertEqual(result["unresolved"], [{"topic": "문구", "blocking": False}])
+        # v3 계획 전용 실행이 남긴 읽기 전용 종료점은 저장된 기록에서만 그대로 읽는다(요청 값으로는 받지 않는다).
+        self.state(stop_at="plan")
+        self.assertEqual(work.route(self.root, "resume")["stop-at"], "plan")
+        with self.assertRaises(ValueError):
+            work.route(self.root, "resume", stop_at="plan")
 
 
 class F15CliJsonTests(Project):
     def test_argument_errors_are_json_on_stdout(self):
-        for args in (("handoff", "--request", "a.json", "--plan", "b.json"), ("handoff",),
-                     ("route", "--project-root", self.root), ("unknown",),
+        for args in (("handoff",), ("route", "--project-root", self.root), ("unknown",),
                      ("route", "--project-root", self.root, "--intent", "bogus")):
             with self.subTest(args=args):
                 code, out, err = self.cli(SCRIPT, *args)
@@ -687,14 +302,14 @@ class F15CliJsonTests(Project):
                 self.assertIn("error", json.loads(out))
 
     def test_deeply_nested_json_is_reported_without_traceback(self):
+        self.git()
         depth = 100000
-        path = self.request(raw=('{"goal": "기능", "sources": ' + "[" * depth + "]" * depth + "}").encode("utf-8"))
-        for args in (("validate-plan", "--plan", path),
-                     ("handoff", "--request", path, "--project-root", self.root, "--run-id", "run-1")):
-            with self.subTest(command=args[0]):
-                code, out, err = self.cli(SCRIPT, *args)
-                self.assertEqual((code, err), (2, ""))
-                self.assertIn("중첩", json.loads(out)["error"])
+        pending = self.root / ".dev/feature-limit/pending-question.json"
+        pending.parent.mkdir(parents=True)
+        pending.write_bytes(('{"phase": "plan", "questions": ' + "[" * depth + "]" * depth + "}").encode("utf-8"))
+        code, out, err = self.cli(SCRIPT, "route", "--project-root", self.root, "--intent", "implement")
+        self.assertEqual((code, err), (2, ""))
+        self.assertIn("중첩", json.loads(out)["error"])
 
 
 class F16ProjectRootTests(Project):
@@ -708,11 +323,6 @@ class F16ProjectRootTests(Project):
         self.assertEqual(result["project-root"], str(self.root))
         self.assertEqual(result["requested-project-root"], str(subdirectory))
         self.assertNotIn("requested-project-root", work.route(self.root, "resume"))
-        self.request()
-        handoff = work.handoff(request_path=self.root / ".dev/run-1/intake.json", project_root=subdirectory,
-                               run_id="run-1", entry_approval_source="u3: 진행")
-        self.assertEqual(handoff["request-file"], ".dev/run-1/intake.json")
-        self.assertTrue(work.validate_handoff(self.save(handoff), subdirectory)["ready-for-tdd"])
 
     def test_svn_working_copy_without_config_is_recognized(self):
         (self.root / ".svn").mkdir()
@@ -732,11 +342,8 @@ class F17PendingLifecycleTests(Project):
         result = work.route(self.root, "implement", goal="다른 기능")
         self.assertEqual(result["action"], "awaiting-decision")
         self.assertEqual((result["pending-goal"], result["pending-run-id"], result["pending-phase"]),
-                         ("결제 한도 구현", "run-1", "work-entry"))
+                         ("결제 한도 구현", "run-1", "plan"))
         self.assertEqual(result["pending-question-set-id"], identifier)
-        status = work.route(self.root, "status")
-        self.assertEqual(status["action"], "status")
-        self.assertEqual(status["pending-goal"], "결제 한도 구현")
 
     def test_register_keeps_work_identity_and_rejects_other_work(self):
         first = self.register("run-1", goal="결제 한도 구현", run_id="run-1")
@@ -802,51 +409,14 @@ class F17PendingLifecycleTests(Project):
         self.assertEqual(code, 2)
 
 
-class F25OptionalFieldTests(Project):
-    def test_execution_method_and_model_profile_are_preserved_and_bound(self):
-        path = self.request({"goal": "기능", "work-id": "W118", "execution-method": "subagents",
-                             "model-profile": "eco"})
-        result = work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                              entry_approval_source="u3: 진행")
-        self.assertEqual((result["work-id"], result["execution-method"], result["model-profile"]),
-                         ("W118", "subagents", "eco"))
-        self.assertTrue(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-        result["execution-method"] = "session"
-        self.assertFalse(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-        plain = work.handoff(request_path=self.request({"goal": "기능"}), project_root=self.root, run_id="run-1")
-        self.assertEqual((plain["execution-method"], plain["model-profile"]), (None, None))
-
-    def test_invalid_optional_values_are_rejected_with_allowed_values(self):
-        for key, value, allowed in (("execution-method", "auto", "subagents"), ("model-profile", "fast", "eco"),
-                                    ("execution-method", 1, "session")):
-            with self.subTest(key=key, value=value):
-                path = self.request({"goal": "기능", key: value})
-                with self.assertRaises(ValueError) as caught:
-                    work.handoff(request_path=path, project_root=self.root, run_id="run-1")
-                for needle in (key, str(value), allowed):
-                    self.assertIn(needle, str(caught.exception))
-
-
 class F30ErrorMessageTests(Project):
     def test_errors_name_field_value_and_expected_format(self):
-        path = self.request()
-        with self.assertRaises(ValueError) as caught:
-            work.handoff(request_path=path, project_root=self.root, run_id="run 1")
-        for needle in ("run-id", "run 1", "A-Za-z0-9"):
-            self.assertIn(needle, str(caught.exception))
-        with self.assertRaises(ValueError) as caught:
-            work.handoff(request_path=path, project_root=self.root, run_id="run-1", stop_at="ship")
-        for needle in ("stop-at", "ship", "verify"):
-            self.assertIn(needle, str(caught.exception))
-
-    def test_plan_issues_are_structured_in_cli_output(self):
-        path = self.request({"goal": "기능", "units": []}, ".dev/run-1/plan.json")
-        code, out, err = self.cli(SCRIPT, "handoff", "--plan", path, "--project-root", self.root, "--run-id", "run-1")
-        self.assertEqual((code, err), (2, ""))
-        failure = json.loads(out)
-        self.assertTrue(all(isinstance(issue, dict) and issue.get("path") for issue in failure["issues"]))
-        self.assertFalse(failure["error"].lstrip().startswith("{"))
-        self.assertIn("units", failure["error"])
+        for kwargs, needles in (({"intent": "status"}, ("intent", "status", "implement")),
+                                ({"intent": "implement", "stop_at": "ship"}, ("stop-at", "ship", "verify"))):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError) as caught:
+                work.route(self.root, **kwargs)
+            for needle in needles:
+                self.assertIn(needle, str(caught.exception))
 
 
 class F13StateLayoutTests(Project):
@@ -874,11 +444,6 @@ class F13StateLayoutTests(Project):
         self.state(text="```yaml\n" + self.BODY + "```\n\nstatus: completed 처리 예정\n")
         self.assertEqual(work.route(self.root, "resume")["action"], "resume")
 
-    def test_completed_run_in_fence_is_still_recognised(self):
-        self.git()
-        self.state(text="```yaml\n" + self.BODY.replace("in_progress", "completed") + "```\n")
-        self.assertTrue(work.completed_state(self.root, "old-run"))
-
 
 class F36LegacyExitTests(Project):
     def test_legacy_results_explain_how_to_start_a_new_scope(self):
@@ -894,6 +459,8 @@ class F36LegacyExitTests(Project):
                 self.assertEqual(result["action"], action)
                 for needle in ("새 브랜치", "워크트리", "/oh-my-gx:gx-work", "새 범위", "--slug", ".dev/.active"):
                     self.assertIn(needle, result["reason"])
+                # v4: 이유를 보여 주고 멈춘다. 워크트리는 사용자가 만들고 gx-work가 대신 만들지 않는다.
+                self.assertNotIn("gx-work가", result["reason"])
 
 
 class F36SvnSlugEscapeTests(Project):
@@ -948,191 +515,8 @@ class F36SvnSlugEscapeTests(Project):
         self.assertEqual(json.loads(out)["action"], "implement")
 
 
-class ReviewQuestionBindingTests(Project):
-    """독립 리뷰 1·2·5·9: 질문 기록은 인계 run에 결박되고 답변 선택까지 확인한다."""
-
-    def entry(self, identifier, run_id="run-1"):
-        return work.handoff(request_path=".dev/run-1/intake.json", project_root=self.root, run_id=run_id,
-                            entry_approval_source="u3: gx-tdd로 진행", question_set_id=identifier)
-
-    def test_answer_from_another_run_or_directory_is_not_accepted(self):
-        self.git()
-        self.request()
-        for context in ({"run_id": "run-9"}, {}):
-            with self.subTest(context=context), self.assertRaisesRegex(ValueError, "question-set-id"):
-                self.entry(self.answered("feature-limit", **context))
-        identifier = self.answered("feature-limit")
-        line = self.marker_line("feature-limit", identifier)
-        other = self.root / ".dev/other-run/decisions.md"
-        other.parent.mkdir(parents=True)
-        other.write_text("# 의사결정 기록\n\n" + line + "\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "question-set-id"):
-            self.entry(identifier)
-        own = self.root / ".dev/run-1/decisions.md"
-        own.write_text("# 의사결정 기록\n\n" + line + "\n", encoding="utf-8")
-        result = self.entry(identifier)
-        self.assertTrue(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-        self.assertTrue(self.entry(self.answered("feature-limit", run_id="run-1"))["ready-for-tdd"])
-
-    def test_marker_must_be_a_complete_line(self):
-        self.request()
-        identifier = str(uuid.uuid4())
-        own = self.root / ".dev/run-1/decisions.md"
-        for text in ("```\n    " + f"<!-- gx-question:{identifier}:x -->" + "\n```\n",
-                     f"메모 <!-- gx-question:{identifier}:{'0' * 64} -->\n"):
-            with self.subTest(text=text):
-                own.write_text(text, encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "question-set-id"):
-                    self.entry(identifier)
-
-    def test_missing_record_error_explains_copying_the_marker(self):
-        self.git()
-        self.request()
-        handoff = self.save(self.entry(self.answered("feature-limit", run_id="run-1")))
-        shutil.rmtree(self.root / ".dev/feature-limit")
-        checked = work.validate_handoff(handoff, self.root)
-        self.assertFalse(checked["ready-for-tdd"])
-        for needle in (".dev/run-1/decisions.md", "복사"):
-            self.assertIn(needle, checked["error"])
-
-    def test_declined_entry_answer_cannot_approve_and_route_asks_again(self):
-        self.git()
-        self.request({"goal": "결제 한도 구현"})
-        identifier = self.answered("feature-limit", selection="여기서 종료", goal="결제 한도 구현", run_id="run-1")
-        receipt = json.loads((self.root / ".dev/feature-limit/answered-question.json").read_text(encoding="utf-8"))
-        self.assertEqual(receipt["answers"], {"gx_work_tdd_entry": {"answers": ["여기서 종료"]}})
-        result = work.route(self.root, "implement", goal="결제 한도 구현")
-        self.assertTrue(result["entry-answer-recorded"])
-        self.assertTrue(result["requires-user-decision"])
-        self.assertEqual(result["answered-selection"], ["여기서 종료"])
-        with self.assertRaisesRegex(ValueError, "여기서 종료"):
-            self.entry(identifier)
-        self.answered("feature-limit", goal="결제 한도 구현", run_id="run-1")
-        # 모드·프로파일이 설정 기본값으로 정해져 있으면 둘째 세트를 기다리지 않는다(F5·A5).
-        configure(self.root, workflowDefaults={"mode": "all", "modelProfile": "standard"})
-        result = work.route(self.root, "implement", goal="결제 한도 구현")
-        self.assertFalse(result["requires-user-decision"])
-        self.assertNotIn("entry-followup-missing", result)
-        self.assertEqual(result["answered-selection"], ["gx-tdd로 진행"])
-
-    def copy_answer_block(self, slug, identifier):
-        """문서대로 표식 줄부터 답변 블록까지 `.dev/run-1/decisions.md`로 옮기고 원래 기록은 없앤다."""
-        text = (self.root / ".dev" / slug / "decisions.md").read_text(encoding="utf-8")
-        block = text[text.index(f"<!-- gx-question:{identifier}:"):]
-        shutil.rmtree(self.root / ".dev" / slug)
-        (self.root / ".dev/run-1/decisions.md").write_text("# 의사결정 기록\n\n" + block, encoding="utf-8")
-
-    def test_copied_answer_block_carries_the_entry_selection(self):
-        self.git()
-        self.request()
-        identifier = self.answered("feature-limit", selection="여기서 종료")
-        self.copy_answer_block("feature-limit", identifier)
-        with self.assertRaisesRegex(ValueError, "여기서 종료"):
-            self.entry(identifier)
-        legacy = self.save(legacy_v1(self.root, self.root / ".dev/run-1/intake.json", "run-1", approval="u1",
-                                     entry="u3: 진행", question_set_id=identifier))
-        for kwargs in ({}, {"stop_at": "pr", "change_source": "u9: PR까지"}):
-            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "여기서 종료"):
-                work.reissue(legacy, self.root, **kwargs)
-
-    def test_copied_proceed_block_is_accepted_with_recommended_label(self):
-        self.git()
-        self.request()
-        question = entry_question()
-        question["options"][0]["label"] = "gx-tdd로 진행 (Recommended)"
-        identifier = gate.run("register", self.root, ".dev/feature-limit",
-                              {"phase": "work-entry", "questions": [question]})[0]["question_set_id"]
-        gate.run("answer", self.root, ".dev/feature-limit", {"question_set_id": identifier, "answers": {
-            "gx_work_tdd_entry": {"answers": ["gx-tdd로 진행 (Recommended)"]}}})
-        self.copy_answer_block("feature-limit", identifier)
-        result = self.entry(identifier)
-        self.assertTrue(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-
-    def test_answer_receipt_of_a_completed_run_is_stale(self):
-        self.git()
-        self.answered("feature-limit", goal="결제 한도", run_id="run-1")
-        self.state("feat-old", status="completed", run_id="run-1", goal="결제 한도")
-        result = work.route(self.root, "implement", goal="결제 한도")
-        self.assertNotIn("entry-answer-recorded", result)
-        self.assertTrue(result["requires-user-decision"])
-        self.assertEqual(result["stale-answered-file"], str(self.root / ".dev/feature-limit/answered-question.json"))
-
-    def test_reissue_refuses_a_question_that_is_still_pending(self):
-        self.git("main")
-        request = self.request()
-        identifier = self.register("main")
-        self.save(legacy_v1(self.root, request, "run-1", approval="u1", entry="u3: 진행",
-                            question_set_id=identifier))
-        handoff = self.root / ".dev/run-1/handoff.json"
-        self.assertFalse(work.validate_handoff(handoff, self.root)["ready-for-tdd"])
-        for kwargs in ({}, {"stop_at": "pr", "change_source": "u9: PR까지"}):
-            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "응답"):
-                work.reissue(handoff, self.root, **kwargs)
-
-
-class ReviewLegacyReissueTests(Project):
-    """독립 리뷰 3: 진행 중 3.0.0 실행은 v1 규칙(run-id 형식·요청 차단)으로 재발급 출구를 쓴다."""
-
-    def legacy(self, run_id, value):
-        request = self.request(value)
-        return self.save(legacy_v1(self.root, request, run_id, approval="u1", entry="u3: 진행",
-                                   question_set_id="gx_work_tdd_entry"))
-
-    def test_legacy_run_id_and_old_request_rules_survive_reissue(self):
-        handoff = self.legacy("run 1 한글", {"goal": "결제", "unresolved": [{"topic": "x"}],
-                                             "decisions": [{"topic": "a", "value": "1", "status": "explicit",
-                                                            "source": "u1", "impact": "scope"},
-                                                           {"topic": "a", "value": "2", "status": "explicit",
-                                                            "source": "u2", "impact": "scope"}]})
-        self.assertTrue(work.validate_handoff(handoff, self.root)["ready-for-tdd"])
-        result = work.reissue(handoff, self.root, stop_at="pr", change_source="u9: PR까지")
-        self.assertEqual((result["run-id"], result["schema-version"], result["legacy-run-id"]), ("run 1 한글", 2, True))
-        self.save(result)
-        checked = work.validate_handoff(handoff, self.root)
-        self.assertTrue(checked["ready-for-tdd"], checked)
-        again = work.reissue(handoff, self.root, stop_at="commit", change_source="u10: 커밋까지")
-        self.assertTrue(again["legacy-run-id"])
-        result.pop("legacy-run-id")
-        self.assertFalse(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-
-    def test_new_handoffs_cannot_claim_the_legacy_exception(self):
-        path = self.request({"goal": "결제", "unresolved": [{"topic": "x"}]})
-        with self.assertRaises(ValueError):
-            work.handoff(request_path=path, project_root=self.root, run_id="run 1")
-        self.request({"goal": "결제"})
-        result = work.handoff(request_path=path, project_root=self.root, run_id="run-1", entry_approval_source="u3")
-        self.assertNotIn("legacy-run-id", result)
-        result["legacy-run-id"] = True
-        self.assertFalse(work.validate_handoff(self.save(result), self.root)["ready-for-tdd"])
-
-    def test_path_unsafe_legacy_run_id_is_still_rejected(self):
-        for run_id in ("../x", "a/b", "a\\b"):
-            with self.subTest(run_id=run_id), self.assertRaisesRegex(ValueError, "run-id"):
-                work.reissue(self.legacy(run_id, {"goal": "결제"}), self.root, stop_at="pr", change_source="u9")
-
-
-class ReviewDecisionConflictTests(Project):
-    """독립 리뷰 4: gx-context intake가 차단하지 않는 결정 차이는 인계도 차단하지 않는다."""
-
-    def test_only_grounded_consequential_explicit_conflicts_block(self):
-        cases = (
-            [{"topic": "문구", "value": "A", "status": "explicit", "source": "u1", "impact": "metadata"},
-             {"topic": "문구", "value": "B", "status": "explicit", "source": "u2", "impact": "metadata"}],
-            [{"topic": "범위", "value": "❓", "status": "unresolved", "impact": "scope"},
-             {"topic": "범위", "value": "전체", "status": "inferred", "impact": "scope", "delegation-source": "u2: 알아서"}],
-            [{"topic": "인증", "value": "세션", "status": "explicit", "impact": "architecture"},
-             {"topic": "인증", "value": "JWT", "status": "explicit", "impact": "architecture"}],
-        )
-        for decisions in cases:
-            with self.subTest(decisions=decisions):
-                path = self.request({"goal": "기능", "decisions": decisions})
-                result = work.handoff(request_path=path, project_root=self.root, run_id="run-1",
-                                      entry_approval_source="u3: 진행")
-                self.assertTrue(result["ready-for-tdd"])
-
-
 class ReviewRouteOrderTests(Project):
-    """독립 리뷰 7·8: 미응답 질문이 state 오류보다 먼저이고, detached HEAD는 읽기 전용 결과에도 표시한다."""
+    """독립 리뷰 7·8: 미응답 질문이 state 오류보다 먼저이고, detached HEAD는 결과에 표시한다."""
 
     def test_pending_question_is_reported_before_an_invalid_saved_endpoint(self):
         self.git()
@@ -1140,16 +524,16 @@ class ReviewRouteOrderTests(Project):
         self.register("feature-limit")
         self.assertEqual(work.route(self.root, "resume")["action"], "awaiting-decision")
 
-    def test_readonly_results_mark_detached_head(self):
+    def test_results_mark_detached_head_only_while_detached(self):
         self.git()
         subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
                         "commit", "--allow-empty", "-m", "init"], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(self.root), "checkout", "--detach"], check=True, capture_output=True)
-        for intent in ("status", "understand", "plan", "implement"):
+        for intent in ("implement", "resume"):
             with self.subTest(intent=intent):
                 self.assertTrue(work.route(self.root, intent)["detached-head"])
         subprocess.run(["git", "-C", str(self.root), "checkout", "-q", "feature/limit"], check=True, capture_output=True)
-        self.assertNotIn("detached-head", work.route(self.root, "status"))
+        self.assertNotIn("detached-head", work.route(self.root, "resume"))
 
 
 class ReviewMalformedPendingDiscardTests(Project):

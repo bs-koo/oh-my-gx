@@ -5,12 +5,12 @@
 # 검사 항목:
 #  1. 버전 4중 일치 (.claude-plugin/plugin.json / marketplace.json / .codex-plugin/plugin.json / CHANGELOG) + 태그 이후 변경 시 버전 상승
 #  2. 서브에이전트 도구명 Task 통일 (Agent( 호출 문법·allowed-tools Agent 선언 금지)
-#  3. RGR 드리프트 키워드 (refactor 금지 목록 3파일 일치, green 재호출 상한, 프로젝트 루트 전달, reviewer verdict 블록)
+#  3. 구현 역할 정리 범위·리뷰 판정 블록 (implementer 정리 금지 목록, reviewer verdict 블록, 삭제한 RGR 단독 스킬·역할 잔존 금지)
 #  4. verify 상태·지문 기록, 스테이징·HEAD 소비 경로와 훅 계산 규약
 #  5. 디스패치 이름 ↔ agents/ 정의 대조
 #  6. 셸 스크립트 CRLF 금지
 #  7. 훅 스크립트 bash 문법
-#  8. RGR 보조 스킬 allowed-tools Skill 선언 (본문이 Skill 체이닝 지시)
+#  8. Skill 호출 스킬의 allowed-tools Skill 선언 (본문이 다른 스킬을 Skill로 부름)
 #  9. gx-humanizer 에이전트 접두사 (bare humanizer-* 금지)
 # 10. force-push deny 패턴 bare 형태 커버 (settings.json)
 # 11. 제거된 Ralph 배포 자산과 레거시 실행 차단 계약
@@ -23,7 +23,7 @@
 # 18. 엣지케이스 조사 스킬 교체 + humanizer 영어 P1 치트시트(E2/E5/E6)
 # 19. 언어 중립화 projectTypes SSOT 계약
 # 20. 리뷰 후속 v1.21.1 계약 (사용자 문서·경계 밖 소비 지점)
-# 21. 프론트엔드 테스트 규약 계약 (셀렉터 2중 동기·UI 안티패턴)
+# 21. 프론트엔드 테스트 규약 계약 (셀렉터 규약 2중 동기·UI 안티패턴)
 # 22. 하네스·복수 타입 검증 계약 (등록 검증·복합 타입·프론트 힌트·구축 가이드·하네스 적응 노트)
 # 23. 작업 계획(.dev/plan.md) 계약 — 계획 파서 픽스처·gx-context 계획 절·의사결정 기록 훅
 # 24. 리뷰 발견 단계 커버리지 계약 (커버리지 지시 존재·보고 개수 상한 금지·보안 보고 표현)
@@ -116,25 +116,24 @@ else
   ok "allowed-tools Agent 선언 없음"
 fi
 
-echo "[3/27] RGR 드리프트 키워드"
-REFACTOR_FILES="agents/refactor-coder.md agents/implementer.md .claude/skills/gx-refactor/SKILL.md"
+echo "[3/27] 구현 역할 정리 범위·리뷰 판정 블록"
+# REFACTOR 금지 목록은 구현 역할(implementer) 한 곳에 둔다. 단독 RGR 스킬과 전용 역할은 v4.1.0에서 삭제했다.
 for item in "동작 변경" "새 기능 추가" "에러 핸들링" "성능 최적화" "인터페이스 시그니처 변경"; do
-  for f in $REFACTOR_FILES; do
-    grep -q "$item" "$f" || fail "refactor 금지 항목 '$item' 누락: $f"
-  done
+  grep -q "$item" agents/implementer.md || fail "정리 금지 항목 '$item' 누락: agents/implementer.md"
 done
-grep -q "수행 불가능한 정리" .claude/skills/gx-refactor/SKILL.md \
-  || fail "gx-refactor Task 프롬프트에 [수행 불가능한 정리] 누락"
-grep -q "최대 2회" .claude/skills/gx-green/SKILL.md \
-  || fail "green 재호출 상한(최대 2회) 누락: gx-green/SKILL.md"
-for f in .claude/skills/gx-red/SKILL.md .claude/skills/gx-green/SKILL.md .claude/skills/gx-refactor/SKILL.md; do
-  grep -q "프로젝트 루트" "$f" || fail "프로젝트 루트 전달 누락: $f"
-done
+grep -q "프로젝트 루트" agents/red-writer.md || fail "프로젝트 루트 전달 누락: agents/red-writer.md"
+grep -q "프로젝트 루트" agents/implementer.md || fail "프로젝트 루트 전달 누락: agents/implementer.md"
 grep -q "spec_verdict" agents/reviewer.md \
   || fail "spec_verdict 블록 정의(producer) 누락: agents/reviewer.md"
 grep -q "quality_verdict" agents/reviewer.md \
   || fail "quality_verdict 블록 정의(producer) 누락: agents/reviewer.md"
-[ "$FAIL" -eq 0 ] && ok "금지 목록 5항목×3파일, 재호출 상한, 프로젝트 루트 전달, reviewer verdict 블록 정의"
+for d in gx-red gx-green gx-refactor; do
+  [ ! -e ".claude/skills/$d" ] || fail "삭제한 단독 RGR 스킬 잔존: .claude/skills/$d"
+done
+for a in coder qa-manager hacker simplifier product-owner test-architect green-coder refactor-coder; do
+  [ ! -e "agents/$a.md" ] || fail "삭제한 역할 정의 잔존: agents/$a.md"
+done
+[ "$FAIL" -eq 0 ] && ok "정리 금지 목록, 프로젝트 루트 전달, reviewer verdict 블록, 삭제한 RGR 스킬·역할 부재"
 
 echo "[4/27] verify 게이트 판별식 키 존재"
 for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-tdd/SKILL.md; do
@@ -149,11 +148,11 @@ done
 grep -q "verify-status" .claude/hooks/pre-tool-guard.sh \
   || fail "판별식 키(verify-status) 누락: pre-tool-guard.sh"
 # 커밋·PR은 상태 파일을 재해석하지 않고 정확한 Git 대상을 공통 도우미에 넘긴다.
-for pair in 'gx-commit index' 'gx-pull-request head'; do
-  read -r skill target <<< "$pair"
-  f=".claude/skills/$skill/SKILL.md"
-  grep -qF "check --target $target" "$f" || fail "$skill 검증 대상 누락: $target"
-  grep -qF "gx-verify/references/targets.md" "$f" || fail "$skill 검증 절차 링크 누락"
+# gx-commit은 도우미의 commit 액션이 index 대상 판정을 함께 한다.
+grep -qF '"action":"commit"' .claude/skills/gx-commit/SKILL.md || fail "gx-commit 커밋 액션 누락"
+grep -qF "check --target head" .claude/skills/gx-pull-request/SKILL.md || fail "gx-pull-request 검증 대상 누락: head"
+for skill in gx-commit gx-pull-request; do
+  grep -qF "gx-verify/references/targets.md" ".claude/skills/$skill/SKILL.md" || fail "$skill 검증 절차 링크 누락"
 done
 for f in .claude/rules/skill-routing.md .claude/skills/gx-tdd/SKILL.md .claude/skills/gx-verify/SKILL.md scripts/gx-verify-target.py; do
   grep -q "verify-fingerprint" "$f" || fail "verify 지문 계약 누락: $f"
@@ -202,14 +201,15 @@ else
   fail "pre-tool-guard.sh 문법 오류"
 fi
 
-echo "[8/27] Skill 체이닝 스킬의 Skill 선언"
-for f in .claude/skills/gx-red/SKILL.md .claude/skills/gx-green/SKILL.md \
-         .claude/skills/gx-refactor/SKILL.md; do
+echo "[8/27] Skill 호출 스킬의 Skill 선언"
+# 본문이 다른 스킬을 Skill("oh-my-gx:…")로 부르면 allowed-tools에 Skill이 있어야 한다(목록형·배열형 모두).
+for f in .claude/skills/*/SKILL.md; do
+  grep -q 'Skill("oh-my-gx:' "$f" || continue
   # pipefail에서 grep -q가 조기 종료하면 awk의 SIGPIPE(141)를 누락으로 오판한다.
-  awk '/^allowed-tools:/,/^---$/' "$f" | grep -E '^[[:space:]]*-[[:space:]]*Skill[[:space:]]*$' >/dev/null \
-    || fail "allowed-tools에 Skill 미선언 (본문이 Skill 체이닝 지시): $f"
+  awk '/^allowed-tools:/,/^---$/' "$f" | grep -E '(^[[:space:]]*-[[:space:]]*Skill[[:space:]]*$|"Skill"|[[ ,]Skill[],])' >/dev/null \
+    || fail "allowed-tools에 Skill 미선언 (본문이 Skill 호출): $f"
 done
-[ "$FAIL" -eq 0 ] && ok "Skill 체이닝 3스킬 선언 확인"
+[ "$FAIL" -eq 0 ] && ok "Skill 호출 스킬의 선언 확인"
 
 echo "[9/27] gx-humanizer 에이전트 접두사"
 if grep -qF '`humanizer-' .claude/skills/gx-humanizer/SKILL.md 2>/dev/null; then
@@ -298,7 +298,8 @@ grep -q "context 변경사항 자동 커밋" .claude/rules/skill-routing.md \
 
 echo "[16/27] force-push 훅 가드 G4"
 grep -q "force-push 차단" .claude/hooks/pre-tool-guard.sh || fail "훅 force-push 가드(G4) 주석 누락"
-grep -qF '*"--force"*' .claude/hooks/pre-tool-guard.sh || fail "훅 force-push 패턴(--force) 누락"
+grep -qF 'FORCE_TOKEN_RE' .claude/hooks/pre-tool-guard.sh || fail "훅 force-push 글자 판정 누락"
+grep -qF "'force-push '" scripts/gx-git-target.py || fail "스캐너 force-push 판정 누락"
 [ "$FAIL" -eq 0 ] && ok "force-push 훅 가드 확인"
 
 echo "[17/27] SVN .dev/.active 포인터 계약"
@@ -323,7 +324,7 @@ done
 
 echo "[19/27] 언어 중립화(projectTypes SSOT) 계약 정합"
 # --- PR1: config 신규 필드 + gx-verify 일반화 + 카탈로그 + gx-setup 등록 단계 ---
-grep -q '"warningPattern"' .claude/config.json || fail "config 템플릿에 warningPattern 필드 누락"
+grep -q '"warningPattern"' .claude/config.json && fail "읽는 곳 없는 warningPattern이 템플릿에 남아 있음"
 grep -q '"artifacts"' .claude/config.json || fail "config 템플릿에 artifacts 필드 누락"
 CATALOG=.claude/skills/gx-setup/references/project-type-hints.md
 [ -f "$CATALOG" ] || fail "힌트 카탈로그 없음: $CATALOG"
@@ -352,8 +353,8 @@ grep -q '트리 성분' .claude/rules/skill-routing.md || fail "지문 트리 �
 echo "[21/27] 프론트엔드 테스트 규약 계약"
 FE_REF=.claude/skills/gx-tdd/references/frontend-testing.md
 [ -f "$FE_REF" ] || fail "프론트 테스트 규약 참조 파일 누락: $FE_REF"
-# 셀렉터 규약 2중 동기 (red-writer 자기완결성 ↔ 단독 스킬)
-for f in agents/red-writer.md .claude/skills/gx-red/SKILL.md; do
+# 셀렉터 규약 2중 동기 (red-writer 자기완결성 ↔ gx-tdd 프론트 테스트 규약)
+for f in agents/red-writer.md "$FE_REF"; do
   grep -q 'data-testid' "$f" || fail "UI 셀렉터 규약 누락 (2중 동기 대상): $f"
   grep -q '스타일 값' "$f" || fail "스타일 assert 금지 문구 누락 (2중 동기 대상): $f"
 done
@@ -496,8 +497,8 @@ grep -rn 'feat/[가-힣]' .claude/skills README.md >/dev/null 2>&1 \
 echo "[24/27] 리뷰 발견 단계 커버리지 계약"
 # Sonnet 5는 "사소한 것은 생략" 류 지시를 이전 모델보다 충실히 따라 재현율이 떨어진다.
 # 필터링은 오케스트레이터의 라우팅·게이트가 담당하므로 발견 단계는 커버리지가 목표다.
-# 커버리지 지시는 두 리뷰 에이전트 모두에 있어야 한다 — 한쪽만 고치면 다른 파이프라인이 옛 동작을 유지한다.
-for f in agents/reviewer.md agents/qa-manager.md; do
+# 리뷰 역할은 reviewer 하나다(qa-manager는 v4.1.0에서 삭제).
+for f in agents/reviewer.md; do
   [ -f "$f" ] || fail "리뷰 에이전트 정의 부재: $f"
   grep -qF '발견 단계의 목표는 커버리지다' "$f" || fail "커버리지 지시 누락: $f"
 done
@@ -505,7 +506,7 @@ done
 # grep -r로 여러 파일을 한 번에 훑으면 대상이 하나라도 없을 때 exit 2가 되어 && fail이 건너뛰어진다
 # (매칭을 찾고도 통과한다 — 실측 확인). 파일별 -q 루프로 고정한다.
 # 창 폭({0,N})은 로케일에 따라 문자/바이트로 갈리므로 한글 3바이트 기준으로 넉넉히 잡는다.
-for f in agents/reviewer.md agents/qa-manager.md agents/security-auditor.md; do
+for f in agents/reviewer.md agents/security-auditor.md; do
   [ -f "$f" ] || fail "리뷰 계열 에이전트 정의 부재: $f"
   grep -qE '[0-9]+ *(개|건)[^.]{0,30}(이내|이하|만)[^.]{0,20}(제한|보고|남긴|선별)' "$f" \
     && fail "보고 개수 상한 패턴 잔존: $f"
@@ -517,7 +518,7 @@ grep -qF '중복 지적 불필요' agents/reviewer.md \
   && fail "보안 항목을 보고하지 말라는 오독 여지가 남아 있음: agents/reviewer.md"
 grep -qF 'Critical로 보고하되' agents/reviewer.md \
   || fail "보안 발견 시 보고 의무 문구 누락: agents/reviewer.md"
-[ "$FAIL" -eq 0 ] && ok "커버리지 지시 2석 + 억제 문구 부재 + 보안 보고 의무 확인"
+[ "$FAIL" -eq 0 ] && ok "커버리지 지시 + 억제 문구 부재 + 보안 보고 의무 확인"
 
 echo "[25/27] 외부 반복 실행기와 전용 CI 제거"
 [ ! -f tests/test_codex_ralph.py ] || fail "제거된 Ralph 전용 검사 잔존"

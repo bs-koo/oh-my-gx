@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""실제 Codex 세션 capabilities에서 GX 모델 배정 계획을 계산한다."""
+"""실제 Codex 세션 capabilities에서 GX 역할의 모델 배정을 계산한다.
+
+역할 티어는 설치된 codex-roles/index.json을 그대로 쓴다. 파이프라인·태스크별 티어 조정은 없다.
+--pipeline은 예전 호출을 깨지 않으려고 받기만 하고 결과에 쓰지 않는다.
+"""
 
 import argparse
 import json
@@ -14,10 +18,7 @@ DEFAULT_TIERS = {
     "high": {"family": "astra", "reasoning_effort": "low"},
     "mid": {"family": "sol", "reasoning_effort": "medium"},
 }
-ECO_ROLES = {
-    "gx-tdd": {"design-critic", "test-architect", "reviewer"},
-    "standalone": set(),
-}
+PIPELINES = ("gx-tdd", "standalone")
 FAMILY_ORDER = {"high": ("astra", "sol"), "mid": ("sol", "astra")}
 VERSIONED_MODEL = re.compile(r"gpt-([0-9]+(?:\.[0-9]+)*)-(astra|sol)")
 
@@ -120,16 +121,11 @@ def select_candidate(tier: str, tiers: dict, overridden: set[str], models: dict,
     return replacement, effort, "fallback", reason
 
 
-def resolve_policy(*, capabilities: dict, cwd: Path, pipeline: str, role: str,
-                   profile: str = "standard", scope: str = "phase", fix_round: int = 0,
+def resolve_policy(*, capabilities: dict, cwd: Path, role: str,
                    execution: str = "agent", plugin_root: Path = PLUGIN_ROOT) -> dict:
     """배정 요청만 반환한다. spawn 호출이나 실제 사용량 기록은 수행하지 않는다."""
-    if pipeline not in ECO_ROLES or profile not in {"standard", "eco"}:
-        raise ValueError("지원하지 않는 pipeline/profile입니다.")
-    if scope not in {"phase", "task"} or execution not in {"agent", "session"}:
-        raise ValueError("지원하지 않는 scope/execution입니다.")
-    if type(fix_round) is not int or not 0 <= fix_round <= 5:
-        raise ValueError("fix-round는 0~5 정수여야 합니다.")
+    if execution not in {"agent", "session"}:
+        raise ValueError("지원하지 않는 execution입니다.")
     if not isinstance(capabilities, dict):
         raise ValueError("capabilities는 객체여야 합니다.")
     if not Path(cwd).is_dir():
@@ -139,49 +135,22 @@ def resolve_policy(*, capabilities: dict, cwd: Path, pipeline: str, role: str,
     tier = entry.get("tier") if isinstance(entry, dict) else None
     if not isinstance(tier, str) or tier not in DEFAULT_TIERS:
         raise ValueError(f"설치된 역할 index에 유효한 역할/tier가 없습니다: {role}")
-    base_tier = effective_tier = tier
-    reasons = [f"역할 index의 기본 티어 {base_tier}"]
-    if profile == "eco" and role in ECO_ROLES[pipeline]:
-        effective_tier = "mid"
-        reasons.append(f"{pipeline} eco 대상 역할을 mid로 배정")
-    elif profile == "eco" and role == "architect":
-        reasons.append("architect는 eco에서도 high 유지")
-    if pipeline == "gx-tdd" and role == "reviewer" and scope == "task":
-        effective_tier = "mid"
-        reasons.append("TDD 태스크 범위 reviewer는 mid")
-    if pipeline == "gx-tdd" and role == "implementer" and fix_round >= 4:
-        if execution == "session":
-            raise ValueError("TDD implementer fix 4~5회차는 fresh agent high 격상이 필요합니다: --execution agent")
-        effective_tier = "high"
-        reasons.append(f"TDD implementer fix {fix_round}회차는 프로파일과 독립적으로 high 격상")
+    reasons = [f"역할 index의 티어 {tier}"]
 
     models = allowed_models(capabilities)
     tiers, overridden = model_tiers(cwd)
-    result = {
-        "role": role, "pipeline": pipeline, "profile": profile, "scope": scope,
-        "fix_round": fix_round, "base_tier": base_tier, "effective_tier": effective_tier,
-        "execution": execution, "warnings": [],
-    }
+    result = {"role": role, "tier": tier, "execution": execution}
     if execution == "session":
         # 현재 부모 실행과 새 자식의 허용 모델 목록은 서로 다른 계약이다.
         model = nonempty_string(capabilities.get("parent_model"), "parent_model")
         effort = nonempty_string(capabilities.get("parent_reasoning_effort"), "parent_reasoning_effort")
         source = "parent-session"
-        reasons.append("세션 직접 실행은 부모 모델/effort를 사용하며 eco로 변경되지 않음")
+        reasons.append("세션 직접 실행은 부모 모델/effort를 사용함")
         result.update(fork_turns=None, spawn_args=None)
     else:
         model, effort, source, selection_reason = select_candidate(
-            effective_tier, tiers, overridden, models, capabilities.get("parent_model"))
+            tier, tiers, overridden, models, capabilities.get("parent_model"))
         reasons.append(selection_reason)
-        other_tier = "mid" if effective_tier == "high" else "high"
-        try:
-            other_pair = select_candidate(other_tier, tiers, overridden, models,
-                                          capabilities.get("parent_model"))[:2]
-        except ValueError:
-            # 현재 호출과 무관한 다른 티어 미지원은 현재 배정을 막지 않는다.
-            other_pair = None
-        if (model, effort) == other_pair:
-            result["warnings"].append("지원 목록에서 선택된 high/mid 모델과 effort가 동일하여 티어별 모델 구분이 불가능합니다.")
         result.update(fork_turns="none", spawn_args={
             "model": model, "reasoning_effort": effort, "fork_turns": "none",
         })
@@ -197,19 +166,15 @@ def main() -> int:
     parser.add_argument("--capabilities", type=Path, required=True,
                         help="현재 세션의 실제 지원 모델 JSON 파일 또는 표준입력 -")
     parser.add_argument("--cwd", type=Path, required=True, help="소비 프로젝트 루트")
-    parser.add_argument("--pipeline", choices=ECO_ROLES, required=True)
+    parser.add_argument("--pipeline", choices=PIPELINES, help="예전 호출 호환용. 결과에 쓰지 않는다")
     parser.add_argument("--role", required=True, help="설치된 index의 GX 역할 이름")
-    parser.add_argument("--profile", choices=("standard", "eco"), default="standard")
-    parser.add_argument("--scope", choices=("phase", "task"), default="phase")
-    parser.add_argument("--fix-round", type=int, choices=range(6), default=0)
     parser.add_argument("--execution", choices=("agent", "session"), default="agent")
     args = parser.parse_args()
     try:
         capabilities = (decode_object(sys.stdin.buffer.read().decode("utf-8-sig"), "stdin")
                         if str(args.capabilities) == "-" else read_object(args.capabilities))
-        result = resolve_policy(capabilities=capabilities, cwd=args.cwd,
-                                pipeline=args.pipeline, role=args.role, profile=args.profile,
-                                scope=args.scope, fix_round=args.fix_round, execution=args.execution)
+        result = resolve_policy(capabilities=capabilities, cwd=args.cwd, role=args.role,
+                                execution=args.execution)
     except (OSError, ValueError, UnicodeError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))
         return 2

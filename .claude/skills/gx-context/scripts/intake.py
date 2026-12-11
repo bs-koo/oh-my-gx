@@ -1,4 +1,4 @@
-"""대화·문서에서 추출한 intake의 질문과 간결한 인계를 정규화한다.
+"""대화·문서에서 추출한 intake의 미정 사항 중 물어야 할 질문을 고른다.
 
 자연어 추출, 승인 판정, 원장 수정은 수행하지 않는다. 호출자가 근거를 읽어
 분류한 입력만 받으며, 승인·위임 근거는 실제 사용자 메시지를 가리켜야 한다.
@@ -103,7 +103,7 @@ def normalize_intake(payload):
 
     return {
         "schema-version": 1,
-        **{key: deepcopy(payload[key]) for key in ("run-id", "goal", "intent", "stop-at", "sources")},
+        **{key: deepcopy(payload[key]) for key in ("goal", "intent", "stop-at", "sources")},
         "decisions": decisions,
         "approval": approval,
         "unresolved": unresolved,
@@ -119,17 +119,12 @@ def normalize_intake(payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="UTF-8 intake JSON 파일 또는 stdin(-)")
-    parser.add_argument("--output", type=Path, help="UTF-8 인계 JSON 파일 (없으면 stdout)")
     args = parser.parse_args()
-    # 직접 호출의 context-only 정리는 파일 없이 stdin/stdout으로 처리한다.
+    # 결과는 stdout으로만 낸다. 인계 파일을 만들지 않는다.
     # Windows PowerShell 5.1이 붙이는 UTF-8 BOM은 읽을 때만 허용한다.
     source = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8-sig")
     result = normalize_intake(json.loads(source.removeprefix("\ufeff")))
-    text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
-    if args.output:
-        args.output.write_text(text, encoding="utf-8")
-    else:
-        sys.stdout.write(text)
+    sys.stdout.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":

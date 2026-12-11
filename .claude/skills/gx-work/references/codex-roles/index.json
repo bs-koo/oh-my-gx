@@ -8,42 +8,9 @@
       "Grep"
     ]
   },
-  "coder": {
-    "file": "coder.md",
-    "tier": "high",
-    "tools": [
-      "Read",
-      "Write",
-      "Edit",
-      "Glob",
-      "Grep",
-      "Bash"
-    ]
-  },
   "design-critic": {
     "file": "design-critic.md",
     "tier": "high",
-    "tools": [
-      "Read",
-      "Glob",
-      "Grep"
-    ]
-  },
-  "green-coder": {
-    "file": "green-coder.md",
-    "tier": "mid",
-    "tools": [
-      "Read",
-      "Write",
-      "Edit",
-      "Glob",
-      "Grep",
-      "Bash"
-    ]
-  },
-  "hacker": {
-    "file": "hacker.md",
-    "tier": "mid",
     "tools": [
       "Read",
       "Glob",
@@ -72,7 +39,7 @@
   },
   "implementer": {
     "file": "implementer.md",
-    "tier": "mid",
+    "tier": "high",
     "tools": [
       "Read",
       "Write",
@@ -80,41 +47,11 @@
       "Glob",
       "Grep",
       "Bash"
-    ]
-  },
-  "product-owner": {
-    "file": "product-owner.md",
-    "tier": "mid",
-    "tools": [
-      "Read",
-      "Glob",
-      "Grep"
-    ]
-  },
-  "qa-manager": {
-    "file": "qa-manager.md",
-    "tier": "mid",
-    "tools": [
-      "Read",
-      "Glob",
-      "Grep"
     ]
   },
   "red-writer": {
     "file": "red-writer.md",
-    "tier": "mid",
-    "tools": [
-      "Read",
-      "Write",
-      "Edit",
-      "Glob",
-      "Grep",
-      "Bash"
-    ]
-  },
-  "refactor-coder": {
-    "file": "refactor-coder.md",
-    "tier": "mid",
+    "tier": "high",
     "tools": [
       "Read",
       "Write",
@@ -126,7 +63,7 @@
   },
   "researcher": {
     "file": "researcher.md",
-    "tier": "mid",
+    "tier": "high",
     "tools": [
       "Read",
       "Glob",
@@ -145,24 +82,6 @@
   },
   "security-auditor": {
     "file": "security-auditor.md",
-    "tier": "mid",
-    "tools": [
-      "Read",
-      "Glob",
-      "Grep"
-    ]
-  },
-  "simplifier": {
-    "file": "simplifier.md",
-    "tier": "mid",
-    "tools": [
-      "Read",
-      "Glob",
-      "Grep"
-    ]
-  },
-  "test-architect": {
-    "file": "test-architect.md",
     "tier": "high",
     "tools": [
       "Read",
