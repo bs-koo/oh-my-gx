@@ -1,6 +1,6 @@
 # Codex 질문 대기 계약
 
-이 파일은 [공통 실행 규약](codex-runtime.md)의 질문 분기에서 읽는다. Claude `AskUserQuestion` 계약은 유지한다. 이미 사용자가 제공한 선택·승인은 다시 묻지 않는다. optional 질문의 무응답과 필수 결정의 무응답을 구분한다.
+이 파일은 [공통 실행 규약](codex-runtime.md)의 질문 분기에서 읽는다. Claude Code도 질문 helper로 문답을 등록하거나 미응답 질문을 폐기할 때 아래 helper 절차를 쓴다. Claude `AskUserQuestion` 계약은 유지한다. 이미 사용자가 제공한 선택·승인은 다시 묻지 않는다. optional 질문의 무응답과 필수 결정의 무응답을 구분한다.
 
 ## 도구 선택과 표시
 
@@ -10,7 +10,7 @@
 
 ## 필수 질문의 등록·대기·재개
 
-설치된 [질문 helper](../../../../scripts/codex-question.py)를 사용한다. 단, gx-tdd 읽기 전용 인계·문서 저장 금지·대화 전용 계획의 질문은 helper에 등록하지 않고 자연어로 묻고 실제 답을 기다린다. 경로는 codex-runtime에서 확인한 설치 루트와 소비 프로젝트 루트로 조립한다. `--dev-dir`은 해당 프로젝트 안의 현재 `.dev/<branch-slug>`다. 초기 setup처럼 state.md가 아직 없으면 현재 Git 브랜치·SVN 활성 작업을 기준으로 같은 작업 경로를 먼저 확정한다. 순수 gx-context 등 파이프라인 밖 질문은 `.dev/<현재 브랜치 또는 작업 slug>`에 질문만 저장하며 가짜 pipeline state를 생성하지 않는다.
+설치된 [질문 helper](../../../../scripts/codex-question.py)를 사용한다. 단, 읽기 전용 요청(계획만·설계만·리뷰만)·문서 저장 금지·대화 전용 계획의 질문은 helper에 등록하지 않고 자연어로 묻고 실제 답을 기다린다. 경로는 codex-runtime에서 확인한 설치 루트와 소비 프로젝트 루트로 조립한다. `--dev-dir`은 해당 프로젝트 안의 현재 `.dev/<branch-slug>`다. 작업 기록을 시작하기 전처럼 state.md가 아직 없으면 현재 Git 브랜치·SVN 활성 작업을 기준으로 같은 작업 경로를 먼저 확정한다. 순수 gx-context 등 파이프라인 밖 질문은 `.dev/<현재 브랜치 또는 작업 slug>`에 질문만 저장하며 가짜 pipeline state를 생성하지 않는다.
 
 등록 입력 예:
 
@@ -43,7 +43,7 @@ python "$pluginRoot/scripts/codex-question.py" status --cwd '<PROJECT_ROOT>' --d
 python "$pluginRoot/scripts/codex-question.py" answer --cwd '<PROJECT_ROOT>' --dev-dir '.dev/<slug>' --input '<actual-answer.json>'
 ```
 
-6. 미응답 질문을 버리고 새 작업으로 가겠다는 **실제 사용자 답변**이 있을 때만 `discard`로 폐기한다. 시간 경과·새 요청의 도착만으로 폐기하지 않고 pending 파일을 직접 지우지 않는다. exit 0이면 pending이 같은 디렉토리의 `discarded-question-<UTC 시각>.json`으로 보관되고 `decisions.md`에 폐기 사유가 기록된다. 형식이 깨진 pending도 원문 바이트를 보관 파일에 담고 해제한다(결과 `malformed: true`, 정상 pending은 `malformed: false`). pending 없음, `.question-lock` 있음, `--reason` 누락·빈 값이면 exit 2(`{"status":"blocked","error"}`)이므로 멈추고 보고한다. 질문 helper의 `answer` 영수증은 선택값(`answers`)도 남기며, gx-work route는 이를 `answered-selection`으로 돌려준다.
+6. 미응답 질문을 버리고 새 작업으로 가겠다는 **실제 사용자 답변**이 있을 때만 `discard`로 폐기한다. 시간 경과·새 요청의 도착만으로 폐기하지 않고 pending 파일을 직접 지우지 않는다. exit 0이면 pending이 같은 디렉토리의 `discarded-question-<UTC 시각>.json`으로 보관되고 `decisions.md`에 폐기 사유가 기록된다. 형식이 깨진 pending도 원문 바이트를 보관 파일에 담고 해제한다(결과 `malformed: true`, 정상 pending은 `malformed: false`). pending 없음, `.question-lock` 있음, `--reason` 누락·빈 값이면 exit 2(`{"status":"blocked","error"}`)이므로 멈추고 보고한다. 질문 helper의 `answer` 영수증(`answered-question.json`)은 선택값(`answers`)도 남겨, 나눠 보낸 답을 다시 보내도 완료된 답과 대조한다.
 
 ```powershell
 python "$pluginRoot/scripts/codex-question.py" discard --cwd '<PROJECT_ROOT>' --dev-dir '.dev/<slug>' --reason '<실제 사용자 결정 근거>'
@@ -59,4 +59,4 @@ pending 질문은 `answer`가 `decisions.md`에 같은 id로 기록한다. Claud
 
 완료 후 hook 중복 제거는 같은 `question_set_id`가 payload에 명시되고 실제 marker까지 일치할 때만 적용한다. token 없는 raw 동기 이벤트는 새로운 독립 질문일 수 있어 정상 기록한다. helper의 동일 token 재시도는 중복 없이 처리되지만 token 없는 지연 hook의 이벤트 동일성을 자동 증명하지 않는다.
 
-후속 `--resume`과 각 phase 진입은 먼저 pending 상태를 확인한다. 미응답인 질문만 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에 state.md의 목표와 남은 일을 이어간다. 보호 브랜치에서 받은 결정을 새 작업 브랜치와 팀에 전달할 때는 [승인 후 이어가기](../../gx-tdd/references/planning.md#승인-후-이어가기)를 따른다.
+후속 `--resume`과 다음 단계 진입 전에는 먼저 pending 상태를 확인한다. 미응답인 질문만 표시하고 대기하며, 실제 응답이 기록·해제된 뒤에 state.md의 목표와 남은 일을 이어간다. 보호 브랜치에서 받은 결정을 새 작업 브랜치와 팀에 전달할 때는 [승인 후 이어가기](../../gx-tdd/references/planning.md#승인-후-이어가기)를 따른다.

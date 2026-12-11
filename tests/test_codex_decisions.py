@@ -226,17 +226,24 @@ class DecisionTests(unittest.TestCase):
         )
         self.assertIn("**A.**   검증 실행  , 추가 확인", capture.render(payload))
 
-    def test_capture_cli_appends_utf8_answers_in_payload_cwd(self):
+    @unittest.skipUnless(shutil.which("git"), "Git is required")
+    def test_capture_cli_appends_utf8_answers_at_repository_root_from_subfolder(self):
+        # 하위 폴더(frontend/src)에서 물어도 저장소 루트의 .dev/<브랜치>에 모인다.
         script = Path(capture.__file__).with_name("codex_hook.py")
         with tempfile.TemporaryDirectory() as workspace:
-            path = Path(workspace) / ".dev" / "no-branch" / "decisions.md"
+            root = Path(workspace)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/feature/q1"], cwd=root, check=True)
+            nested = root / "frontend" / "src"
+            nested.mkdir(parents=True)
+            path = root / ".dev" / "feature-q1" / "decisions.md"
             for tool_name, key, value in (
                 ("request_user_input", "verify_action", {"answers": ["검증 실행"]}),
                 ("AskUserQuestion", "확인할까요?", "예"),
             ):
                 payload = {
                     "tool_name": tool_name,
-                    "cwd": workspace,
+                    "cwd": str(nested),
                     "tool_input": {"questions": [{
                         "id": "verify_action",
                         "question": "확인할까요?",
@@ -257,6 +264,52 @@ class DecisionTests(unittest.TestCase):
             self.assertIn("**A.** 검증 실행", record)
             self.assertIn("**A.** 예", record)
             self.assertNotIn("**Q.** verify_action", record)
+            self.assertFalse((nested / ".dev").exists())
+
+    def test_capture_cli_records_folder_outside_git_and_svn_as_no_branch(self):
+        # 작업 사본이 아닌 폴더(저장소를 담은 상위 폴더 등)의 결정도 빠지지 않는다 — 그 폴더의 .dev/no-branch에 기록한다.
+        script = Path(capture.__file__).with_name("codex_hook.py")
+        with tempfile.TemporaryDirectory() as workspace:
+            payload = {
+                "tool_name": "AskUserQuestion",
+                "cwd": workspace,
+                "tool_input": {"questions": [{"question": "확인할까요?", "header": "검증"}]},
+                "tool_response": {"answers": {"확인할까요?": "예"}},
+            }
+            result = subprocess.run(
+                [sys.executable, str(script), "capture"],
+                input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                capture_output=True,
+                env={key: value for key, value in os.environ.items() if key != "CLAUDE_PROJECT_DIR"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            record = Path(workspace) / ".dev" / "no-branch" / "decisions.md"
+            self.assertIn("**A.** 예", record.read_text(encoding="utf-8"))
+
+    def test_capture_cli_reports_left_lock_as_context_without_blocking(self):
+        # 잠금(.question-lock)이 남아 기록하지 못하면 조용히 빠지지 않고 Claude가 읽는 문맥으로 알린다.
+        script = Path(capture.__file__).with_name("codex_hook.py")
+        with tempfile.TemporaryDirectory() as workspace:
+            lock = Path(workspace) / ".dev" / "no-branch" / ".question-lock"
+            lock.parent.mkdir(parents=True)
+            lock.write_text("1", encoding="utf-8")
+            payload = {
+                "tool_name": "AskUserQuestion",
+                "cwd": workspace,
+                "tool_input": {"questions": [{"question": "확인할까요?", "header": "검증"}]},
+                "tool_response": {"answers": {"확인할까요?": "예"}},
+            }
+            result = subprocess.run(
+                [sys.executable, str(script), "capture"],
+                input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                capture_output=True,
+                env={key: value for key, value in os.environ.items() if key != "CLAUDE_PROJECT_DIR"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+            self.assertIn(".question-lock", context)
+            self.assertIn("확인할까요?", context)
+            self.assertFalse((lock.parent / "decisions.md").exists())
 
     def test_dubious_ownership_retries_with_exact_repository_scoped_trust(self):
         with tempfile.TemporaryDirectory() as workspace:

@@ -22,7 +22,6 @@ class ContextIntakeTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         payload = {
-            "run-id": "W01",
             "goal": "요구사항 정리",
             "intent": "plan",
             "stop-at": "plan",
@@ -142,16 +141,36 @@ class ContextIntakeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             consumer = Path(directory)
             source = consumer / "컨텍스트 입력.json"
-            output = consumer / "인계.json"
-            payload = {"run-id": "W02", "goal": "계량기 요구사항 정리",
+            payload = {"run-id": "context-20261210-090000", "goal": "계량기 요구사항 정리",
                        "intent": "plan", "stop-at": "plan", "sources": [],
                        "decisions": [], "plan-file": ".dev/plan.md"}
             source.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-            result = subprocess.run([sys.executable, str(HELPER), str(source), "--output", str(output)],
-                                    cwd=consumer, capture_output=True, text=True)
+            result = subprocess.run([sys.executable, str(HELPER), str(source)],
+                                    cwd=consumer, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["goal"], payload["goal"])
+            self.assertEqual(json.loads(result.stdout)["goal"], payload["goal"])
             self.assertEqual(json.loads(source.read_text(encoding="utf-8")), payload)
+            self.assertEqual(list(consumer.iterdir()), [source])
+
+    def test_helper_has_no_handoff_file_output(self):
+        # v4: 결과는 대화로 보고한다. 인계 파일(context-handoff.json)을 쓰는 옵션을 두지 않는다.
+        with tempfile.TemporaryDirectory() as directory:
+            consumer = Path(directory)
+            payload = {"run-id": "context-20261210-090000", "goal": "결제 용어 정리",
+                       "intent": "plan", "stop-at": "plan", "sources": [], "decisions": []}
+            result = subprocess.run([sys.executable, str(HELPER), "-", "--output", str(consumer / "handoff.json")],
+                                    cwd=consumer, input=json.dumps(payload, ensure_ascii=False),
+                                    capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(list(consumer.iterdir()), [])
+
+    def test_run_id_is_neither_required_nor_reported(self):
+        # 4.1.0: 인계 파일이 없어져 run-id를 쓰는 곳이 없다. 넘겨도 무시한다.
+        self.assertNotIn("run-id", self.normalize())
+        self.assertNotIn("run-id", self.normalize(**{"run-id": "context-20261210-090000"}))
+        contract = (ROOT / ".claude/skills/gx-context/references/intake.md").read_text(encoding="utf-8")
+        self.assertNotIn("run-id", contract)
+        self.assertNotIn("한 번 더 실행", contract)
 
     def test_work_id_is_returned_with_the_shared_format(self):
         self.assertIsNone(self.normalize()["work-id"])
@@ -401,6 +420,31 @@ class ContextPlanTests(unittest.TestCase):
         self.assertEqual((rows, ledger), snapshot)
         self.assertEqual(first["progress-review"], ["W01"])
         self.assertEqual(first["ready"], [])
+
+    def test_plan_wrap_up_shortcut_needs_exit_zero_and_empty_candidate_lists(self):
+        # SKILL.md 작업 계획 마무리는 helper 종료 코드 0과 후보 목록 넷이 모두 빌 때만 plan.md를 읽지 않는다.
+        # 종료 코드 0만 보면 원장이 ✅로 바뀐 대기·진행 행의 완료 제안을 놓친다.
+        wrap_up = (ROOT / ".claude/skills/gx-context/SKILL.md").read_text(encoding="utf-8")
+        wrap_up = wrap_up.split("## 작업 계획 마무리", 1)[1]
+        keys = ("partial-discards", "discard-candidates", "done-candidates", "progress-review")
+        for key in keys:
+            self.assertIn(f"`{key}`", wrap_up)
+        self.assertIn('`Read("modes/plan.md")`', wrap_up)
+        module = self.helper()
+        aligned = module.analyze([self.row("W01")], [self.ledger()])
+        self.assertEqual((aligned["errors"], [aligned[key] for key in keys]), ([], [[], [], [], []]))
+        cases = {
+            "done-candidates": ([self.row("W01")], [self.ledger(status="✅")]),
+            "progress-review": ([self.row("W01", status="진행")], [self.ledger(status="✅")]),
+            "discard-candidates": ([self.row("W01")], [self.ledger(status="🚫")]),
+            "partial-discards": ([self.row("W01", requirements="FR-1~2")],
+                                 [self.ledger(), self.ledger(requirement="FR-2", status="🚫")]),
+        }
+        for key, (rows, ledger) in cases.items():
+            with self.subTest(key=key):
+                result = module.analyze(rows, ledger)
+                self.assertEqual(result["errors"], [])
+                self.assertTrue(result[key])
 
     def test_installed_plan_cli_reads_real_tables_without_changing_them(self):
         with tempfile.TemporaryDirectory() as directory:

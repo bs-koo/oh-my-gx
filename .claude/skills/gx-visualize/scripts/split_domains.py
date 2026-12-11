@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Split a GX visualization IR into one IR per domain.
 
-실제 GX 프로젝트(kreb-grep-2025-admin, Java 456개)를 스캔하면 86노드 한 장은
-Archify 검증이 109건으로 실패하고, 애초에 사람이 읽을 수도 없다. 도메인 단위로
-나누면 보통 규모 모듈은 깨끗해진다(설계서 §5.7). 이 모듈은 그 분할만 담당하고,
+저장소 전체를 한 장으로 그리면 Archify 검증이 대량으로 실패하고 사람이 읽기도
+어렵다. 도메인 단위로 나누면 보통 규모 모듈은 깨끗해진다. 이 모듈은 그 분할만 담당하고,
 성공/실패 판정은 도메인별 IR을 각각 Archify에 넣어보는 호출자의 몫이다.
 """
 
@@ -12,13 +11,13 @@ from __future__ import annotations
 from typing import Any
 from copy import deepcopy
 
-# 계층 폴더 이름. `api`는 계층 이름이자 도메인 이름일 수 있어(예: .../gseed/api/
+# 계층 폴더 이름. `api`는 계층 이름이자 도메인 이름일 수 있어(예: .../shop/api/
 # controller/ApiController.java) 파일명에 가장 가까운 계층 폴더만 계층으로 소비한다.
 LAYER_DIRS = ("controller", "service", "facade", "repository", "dao", "mapper", "web", "api")
 
 
 def domain_of(path: str) -> str | None:
-    """실제 저장소 두 곳(SEF·GSEED)에서 측정한 규칙: 계층 폴더 바로 앞 세그먼트가 도메인이다.
+    """규칙: 계층 폴더 바로 앞 세그먼트가 도메인이다.
 
     파일명에 가장 가까운 계층 폴더를 찾아 그 앞 세그먼트를 반환한다. 계층 폴더가
     없거나 그 앞에 세그먼트가 없으면 파일명 바로 앞 디렉터리로 폴백한다. 특정
@@ -51,8 +50,8 @@ def split_by_domain(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """도메인별로 노드·엣지를 나눈 IR을 만든다. 반환값은 `{domain: ir}`이다.
 
     테이블 노드는 파일 경로가 아니라 MyBatis XML 근거를 가지므로 경로로 도메인을
-    판정하면 `mybatis` 같은 가짜 도메인이 생긴다(실측: 86엣지 중 32건이 이 오분류
-    때문에 교차 엣지로 잡혔다). 그래서 테이블 노드는 스스로 도메인을 갖지 않고,
+    판정하면 `mybatis` 같은 가짜 도메인이 생기고 정상 엣지가 교차 엣지로 잡힌다.
+    그래서 테이블 노드는 스스로 도메인을 갖지 않고,
     자신을 참조하는 엣지를 따라 그 상대 노드가 속한 모든 도메인에 복제된다.
 
     경계를 넘는 관계는 외부 노드와 함께 양쪽 도메인에 보존한다. 이미 확인된
@@ -90,7 +89,7 @@ def split_by_domain(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
         for domain in domain_names
     }
 
-    # 테이블 하나를 두 도메인이 함께 참조하면(실측: TB_ROLE을 user·role이 함께 읽는다)
+    # 테이블 하나를 두 도메인이 함께 참조하면(예: TB_ROLE을 user·role이 함께 읽는다)
     # 그 테이블은 두 도메인 모두에 복제된다. 이때 한쪽 도메인의 진짜 소유 엣지(예:
     # role -> TB_ROLE)가 다른 도메인(user)의 관점에서도 "한쪽 끝만 있는" 엣지로 보여
     # 실제로는 잃지 않은 엣지를 교차로 오판할 수 있다. 그래서 어느 한 도메인이라도

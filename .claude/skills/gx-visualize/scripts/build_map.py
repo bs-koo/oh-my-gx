@@ -285,9 +285,9 @@ def _build_map_unlocked(
     """`project_root`의 아키텍처 맵을 `map_dir`(기본 `<project_root>/.dev/architecture`)에 만든다.
 
     `archify_command`는 테스트용이다 - 생략하면 도메인 루프 전에 ensure_archify()를 한 번
-    불러 모든 도메인이 그 결과를 쓴다(2026-09-28 최종 리뷰 I1 - 도메인마다 재탐색·재설치를
-    막는다). CLI에는 노출하지 않는다: 셸을 거친 명령 문자열이 깨지는 경로를 다시 열지
-    않는다(T15).
+    불러 모든 도메인이 그 결과를 쓴다(도메인마다 재탐색·재설치를 막는다). 설치는
+    `backend="archify"`일 때만 한다. CLI에는 노출하지 않는다: 셸을 거친 명령 문자열이
+    깨지는 경로를 다시 열지 않는다.
     """
     root = Path(project_root).resolve()
     map_dir = (Path(map_dir) if map_dir is not None else root / DEFAULT_MAP_DIR).resolve()
@@ -391,8 +391,10 @@ def _build_map_unlocked(
     publish()
     report["domains"] = []
     # Archify 탐지·설치는 실행당 한 번만 - 도메인마다 다시 부르면 사내망이 막힌
-    # 환경에서 도메인 수만큼 설치 시도가 되풀이된다(2026-09-28 최종 리뷰 I1).
-    discovery = backend_detector.ensure_archify() if backend in {"auto", "archify"} and archify_command is None else None
+    # 환경에서 도메인 수만큼 설치 시도가 되풀이된다. 전역 설치는 네트워크를 쓰므로
+    # 사용자가 archify를 명시했을 때만 하고, auto는 이미 설치된 Archify만 쓴다.
+    discovery = (backend_detector.ensure_archify(install=backend == "archify")
+                 if backend in {"auto", "archify"} and archify_command is None else None)
     available_domains = set(parts) | {name for name, entry in retained.items()
         if entry.get("validation_status") in {"verified", "fallback"}
         and entry.get("html_path") and (map_dir / "domains" / f"{name}.html").is_file()}

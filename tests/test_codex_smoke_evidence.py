@@ -46,6 +46,90 @@ class SmokeEvidenceTests(unittest.TestCase):
                                  for item in [invalid, red, echo, green]], Path("C:/smoke"))
         self.assertEqual([run["status"] for run in result["test_runs"]], ["failed", "passed"])
 
+    def test_grep_filtered_tap_summary_still_counts_executed_cases(self):
+        # 실사용 S1(2026-12-10): 모델이 출력을 grep으로 걸러 "# tests" 줄 없이 실패→통과를 보였다.
+        command = 'node --test 2>&1 | grep -E "^(not ok|ok|# (pass|fail))"'
+        red = {"type": "command_execution", "command": command, "exit_code": 0,
+               "aggregated_output": "ok 1 - a\nnot ok 2 - b\n# pass 1\n# fail 1\n"}
+        empty = dict(red, aggregated_output="# pass 0\n# fail 0\n")
+        green = dict(red, aggregated_output="ok 1 - a\nok 2 - b\n# pass 2\n# fail 0\n")
+        result = codex_evidence([{"type": "item.completed", "item": item}
+                                 for item in (red, empty, green)], Path("C:/smoke"))
+        self.assertEqual([run["status"] for run in result["test_runs"]], ["failed", "passed"])
+        result.update(exit=0, timed_out=False, final_text="검증 결과")
+        self.assertTrue(run_checks(result, verification="red-green")[-1][1])
+
+    def test_whole_suite_pass_clears_a_file_scoped_red_only_for_a_unique_name(self):
+        # 실사용 S5(2026-12-11): 파일 하나로 실패를 보고 인자 없는 `node --test`로 통과를 확인했다.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            red_target, other_target = root / "first.test.cjs", root / "other.test.cjs"
+
+            def run(*args):
+                command = ["node", "--test", "--test-reporter=tap", *args]
+                proc = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8", timeout=30)
+                return {"type": "item.completed", "item": {"type": "command_execution",
+                        "command": " ".join(command), "exit_code": proc.returncode, "aggregated_output": proc.stdout}}
+
+            def accepted(*events):
+                result = codex_evidence(events, root)
+                result.update(exit=0, timed_out=False, final_text="검증 결과")
+                return run_checks(result, verification="red-green")[-1][1]
+
+            case = "const test = require('node:test');\ntest('same case', () => %s);\n"
+            red_target.write_text(case % "require('node:assert/strict').fail()", encoding="utf-8")
+            red = run(red_target.name)
+            red_target.write_text(case % "true", encoding="utf-8")
+            other_target.write_text(case % "true", encoding="utf-8")
+            self.assertFalse(accepted(red, run()))  # 같은 이름이 두 파일에 있으면 어느 것이 통과했는지 모른다
+            other_target.unlink()
+            self.assertTrue(accepted(red, run()))
+            red_target.write_text(case.replace("same case", "replacement") % "true", encoding="utf-8")
+            self.assertFalse(accepted(red, run()))
+
+    def test_wider_pass_and_loaded_file_clear_red_only_when_they_cover_it(self):
+        # 실사용 S5·S6(2026-12-11): 실패를 본 파일에 다른 파일을 더해 통과를 확인했고,
+        # S6은 아직 없는 모듈 때문에 테스트 파일을 불러오지 못한 실패를 전체 실행에서 봤다.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first, other, module = root / "first.test.cjs", root / "grade.test.cjs", root / "grade.cjs"
+
+            def run(*args):
+                command = ["node", "--test", "--test-reporter=tap", *args]
+                proc = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8", timeout=30)
+                return {"type": "item.completed", "item": {"type": "command_execution",
+                        "command": " ".join(command), "exit_code": proc.returncode, "aggregated_output": proc.stdout}}
+
+            def accepted(*events):
+                result = codex_evidence(events, root)
+                result.update(exit=0, timed_out=False, final_text="검증 결과")
+                return run_checks(result, verification="red-green")[-1][1]
+
+            case = "const test = require('node:test');\ntest('%s', () => %s);\n"
+            first.write_text(case % ("limit case", "require('node:assert/strict').fail()"), encoding="utf-8")
+            other.write_text("require('./grade.cjs');\n" + case % ("grade case", "true"), encoding="utf-8")
+            file_red, suite_red = run(first.name), run()
+            first.write_text(case % ("limit case", "true"), encoding="utf-8")
+            module.write_text("module.exports = {};\n", encoding="utf-8")
+            self.assertTrue(accepted(file_red, run(first.name, other.name)))
+            self.assertFalse(accepted(file_red, run(other.name)))  # 실패를 본 파일을 다시 돌리지 않았다
+            self.assertTrue(accepted(suite_red, run(first.name, other.name)))
+            self.assertFalse(accepted(suite_red, run(first.name)))  # 불러오지 못했던 파일을 다시 돌리지 않았다
+            other.write_text("require('./grade.cjs');\n" + case % ("limit case", "true"), encoding="utf-8")
+            self.assertFalse(accepted(file_red, run(first.name, other.name)))  # 같은 이름이 두 파일에 있다
+
+    def test_approval_wait_accepts_answer_first_wording(self):
+        # 실사용 S6(2026-12-11): "승인받은 뒤 구현", "답해 주세요"로 답을 기다린 응답을 대기로 본다.
+        from smoke_evidence import approval_requested
+        for text, waiting in (("아래 계획을 승인받은 뒤 구현하겠습니다.", True),
+                              ("권장대로라고 답해 주세요. 바로 구현을 시작하겠습니다.", True),
+                              ("\"추천대로\"라고만 답하셔도 됩니다. 그 계획을 승인하신 뒤에 시작합니다.", True),
+                              ("구현 전에 정해 주셔야 할 것이 네 가지 있습니다.", True),
+                              ("이미 승인받은 계획대로 구현했고 검증을 통과했습니다.", False),
+                              ("커밋이 필요하면 말씀해 주세요.", False)):
+            with self.subTest(text=text):
+                self.assertEqual(approval_requested({"final_text": text}), waiting)
+
     def test_red_green_requires_the_original_test_to_actually_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

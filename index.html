@@ -260,7 +260,6 @@
       border-radius: var(--r-pill);
     }
     .tag-opus { background: rgba(204,120,92,0.14); color: var(--primary-active); }
-    .tag-sonnet { background: rgba(93,184,166,0.16); color: #2f7d6e; }
     .tag-haiku { background: var(--surface-cream-strong); color: var(--muted); }
 
     /* ---------- Hero ---------- */
@@ -761,7 +760,7 @@
         <a href="#codex-start" class="btn btn-primary">설치하고 시작하기</a>
         <a href="#workflow" class="btn btn-secondary">동작 방식 보기</a>
       </div>
-      <p class="hero-footnote">총괄 진입점 1개 + 전문 스킬 15개 · 개별 호출도 지원</p>
+      <p class="hero-footnote">총괄 진입점 1개 + 전문 스킬 12개 · 개별 호출도 지원</p>
     </div>
     <div class="orchestrator" aria-label="oh-my-gx의 프로젝트 이해, 개발, 품질 확인과 결과 공유를 지원하는 전문 스킬">
       <p class="diagram-caption">oh-my-gx가 지원하는 개발 업무</p>
@@ -788,21 +787,18 @@
     <div class="section-head">
       <p class="eyebrow">요청하는 방법</p>
       <h2 class="display-lg">목표를 말하면,<br>AI가 필요한 스킬을 연결합니다.</h2>
-      <p><code>gx-work</code>로 시작하세요. 원하는 결과를 알려주면 요청과 프로젝트 상태를 파악하고 필요한 스킬을 연결합니다. 기존 자료와 결정을 재사용하며, 개발 전에는 범위와 완료점을 확인합니다.</p>
+      <p><code>gx-work</code>로 시작하세요. 원하는 결과를 알려주면 요청과 프로젝트 상태를 파악하고 필요한 스킬을 연결합니다. 기존 자료와 결정을 재사용합니다. 개발은 코드를 바꾸기 전에 계획을 먼저 보여 주고, 작고 분명한 수정이 아니면 그 계획을 한 번 승인받습니다.</p>
     </div>
     <div class="request-examples">
       <div class="request-example"><div><span class="request-kind">문서 정리</span><p>“이 요구사항을 등록하고 작업을 나눠줘.<br>개발은 나중에 할게.”</p></div><div><code>gx-work → gx-context</code><p>도메인 문서·요구사항·작업 목록을 정리하고 종료합니다.</p></div></div>
       <div class="request-example"><div><span class="request-kind">정책 확인</span><p>“다운로드 권한 정책을 확인해줘.<br>코드는 바꾸지 마.”</p></div><div><code>gx-work → gx-lens</code><p>구현 근거와 불확실성을 보고합니다. 개발로 자동 확장하지 않습니다.</p></div></div>
-      <div class="request-example"><div><span class="request-kind">기능 개발</span><p>“조회 결과에 엑셀 다운로드를 추가해줘.<br>기존 권한은 유지하고 PR까지.”</p></div><div><code>gx-work → 필요한 문서·분석 → gx-tdd</code><p>관련 자료를 확인하고 개발 진입에 답하면, 구체 계획과 구현으로 이어갑니다.</p></div></div>
+      <div class="request-example"><div><span class="request-kind">기능 개발</span><p>“조회 결과에 엑셀 다운로드를 추가해줘.<br>기존 권한은 유지하고 PR까지.”</p></div><div><code>gx-work → 필요한 문서·분석 → gx-tdd</code><p>관련 자료를 확인해 계획을 보여 주고, 필요하면 승인을 받은 뒤 테스트 먼저 구현합니다. 검증을 통과하면 요청한 PR까지 올립니다.</p></div></div>
     </div>
     <details class="direct-skills"><summary>필요한 스킬을 알고 있다면 직접 호출할 수 있습니다</summary>
     <div class="usage-list">
       <div class="usage-row"><span class="usage-say">"요구사항을 등록하고 작업을 나눠줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-context</span></div>
       <div class="usage-row"><span class="usage-say">"현재 로깅 정책을 정리해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-lens</span></div>
       <div class="usage-row"><span class="usage-say">"테스트 먼저 TDD로 구현해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-tdd</span></div>
-      <div class="usage-row"><span class="usage-say">"실패 테스트부터 작성해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-red</span></div>
-      <div class="usage-row"><span class="usage-say">"실패한 테스트를 통과시켜줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-green</span></div>
-      <div class="usage-row"><span class="usage-say">"동작을 유지하며 구조를 정리해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-refactor</span></div>
       <div class="usage-row"><span class="usage-say">"현재 변경을 검증해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-verify</span></div>
       <div class="usage-row"><span class="usage-say">"구현이 끝났어. 빠진 엣지케이스를 조사해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-edge-cases</span></div>
       <div class="usage-row"><span class="usage-say">"문장을 자연스럽게 교정해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-humanizer</span></div>
@@ -824,7 +820,7 @@
 
     <ol class="work-journey">
       <li><span class="journey-number">01</span><h3>의도와 상태 파악</h3><p>원하는 결과, 기존 문서와 코드, 중단한 작업을 확인합니다. 필요한 조사·문서 스킬을 선택합니다.</p><span class="journey-owner">gx-work · 필요한 전문 스킬</span></li>
-      <li><span class="journey-number">02</span><h3>꼭 필요한 것만 질문</h3><p>모드나 진행 방식은 묻지 않습니다. 답에 따라 결과가 달라지거나 되돌리기 어려운 결정만 쉬운 말과 예시로 묻습니다.</p><span class="journey-owner">사용자 결정</span></li>
+      <li><span class="journey-number">02</span><h3>꼭 필요한 것만 질문</h3><p>모드나 진행 방식, 어디까지 할지는 묻지 않습니다. 답에 따라 결과가 달라지거나 되돌리기 어려운 결정만 쉬운 말과 예시로 묻고, 작고 분명한 수정이 아니면 코드를 바꾸기 전에 계획을 한 번 승인받습니다.</p><span class="journey-owner">사용자 결정</span></li>
       <li><span class="journey-number">03</span><h3>테스트 먼저 개발</h3><p>바뀐 동작마다 실패하는 테스트를 먼저 쓰고 구현합니다. 작업 크기에 맞게 진행하며 작은 수정에 큰 절차를 쓰지 않습니다.</p><span class="journey-owner">gx-tdd</span></li>
       <li><span class="journey-number">04</span><h3>실행해서 확인하고 보고</h3><p>관련 테스트와 빌드를 돌립니다. 앱을 띄워 확인하는 것과 커밋·PR은 요청한 경우에 진행합니다.</p><span class="journey-owner">gx-verify · 커밋·PR</span></li>
     </ol>
@@ -838,7 +834,7 @@
       <div class="pipe-arrow">→</div>
       <div class="pipe-step"><div class="ps-name">테스트 먼저</div><div class="ps-sub">실패 확인 후 구현</div></div>
       <div class="pipe-arrow">→</div>
-      <div class="pipe-step"><div class="ps-name">실행 검증</div><div class="ps-sub">테스트 · 빌드 · 앱</div></div>
+      <div class="pipe-step"><div class="ps-name">실행 검증</div><div class="ps-sub">테스트 · 빌드 · 앱(요청 시)</div></div>
       <div class="pipe-arrow">→</div>
       <div class="pipe-step"><div class="ps-name">보고</div><div class="ps-sub">확인한 것 · 못 한 것</div></div>
     </div>
@@ -851,7 +847,7 @@
     <div class="section-head">
       <p class="eyebrow">스킬 상세</p>
       <h2 class="display-lg">개발 업무별 전문 스킬</h2>
-      <p>문서·분석, 개발·검증, 결과 정리와 공유를 담당하는 15개 전문 스킬을 제공합니다. <code>gx-work</code>로 필요한 스킬을 연결하거나 개별 스킬을 직접 호출할 수 있습니다.</p>
+      <p>문서·분석, 개발·검증, 결과 정리와 공유를 담당하는 12개 전문 스킬을 제공합니다. <code>gx-work</code>로 필요한 스킬을 연결하거나 개별 스킬을 직접 호출할 수 있습니다.</p>
     </div>
 
     <!-- context -->
@@ -916,27 +912,27 @@
       </div>
     </div>
 
-    <!-- 보조 스킬 grid: red/green/refactor/verify -->
+    <!-- gx-tdd 한 흐름: RED·GREEN·REFACTOR는 gx-tdd 안에서, 완료 검증은 gx-verify -->
     <div class="grid grid-4" style="margin-top:8px">
       <div class="card-dark">
         <span class="card-icon">✻</span>
-        <div class="card-title">gx-red · 실패 테스트 작성</div>
-        <p>요구사항을 테스트로 표현하고 의도한 실패를 확인합니다. RED 단계를 단독 실행할 때 사용합니다.</p>
+        <div class="card-title">RED · 실패 테스트 먼저</div>
+        <p>바뀐 동작마다 테스트를 먼저 쓰고 의도한 실패를 확인합니다. 맡길 때는 red-writer가 구현 코드를 보지 않고 작성합니다.</p>
       </div>
       <div class="card-dark">
         <span class="card-icon">✻</span>
-        <div class="card-title">gx-green · 최소 구현</div>
-        <p>확인된 실패 테스트를 통과시키는 최소 코드를 작성하고, 요청 범위를 벗어난 구현을 점검합니다.</p>
+        <div class="card-title">GREEN · 최소 구현</div>
+        <p>실패한 테스트를 통과시키는 만큼만 구현합니다. 테스트 기대값을 약하게 바꿔 통과시키지 않습니다.</p>
       </div>
       <div class="card-dark">
         <span class="card-icon">✻</span>
-        <div class="card-title">gx-refactor · 코드 정리</div>
-        <p>테스트 통과와 기존 동작을 유지하며 중복과 복잡한 구조를 정리합니다.</p>
+        <div class="card-title">REFACTOR · 코드 정리</div>
+        <p>테스트 통과와 기존 동작을 유지하며 중복과 복잡한 구조를 정리합니다. 구현을 맡길 때는 implementer가 정리까지 합니다.</p>
       </div>
       <div class="card-dark">
         <span class="card-icon">✻</span>
         <div class="card-title">gx-verify · 변경 검증</div>
-        <p>현재 변경의 테스트·빌드 결과와 실행 근거를 확인해 완료 및 커밋·PR 진행 가능 여부를 판단합니다.</p>
+        <p>현재 변경의 테스트·빌드 결과와 실행 근거를 확인해 완료 및 커밋·PR 진행 가능 여부를 판단합니다. 따로 불러 검증만 할 수도 있습니다.</p>
       </div>
     </div>
 
@@ -982,8 +978,8 @@
       </div>
       <div class="card" style="background:var(--surface-cream-strong)">
         <span class="card-icon">◆</span>
-        <h3>gx-setup · 프로젝트 설정</h3>
-        <p>Git·SVN과 개발 도구·인증 상태를 확인하고 프로젝트의 테스트·빌드 명령을 설정합니다. 기존 사용자 설정을 보존하며 필요한 준비 항목을 안내합니다.</p>
+        <h3>gx-setup · 설정 점검(선택)</h3>
+        <p>처음에 꼭 실행할 필요는 없습니다. 테스트·빌드 명령은 처음 검증할 때 찾아 저장하는 등 필요한 설정은 쓰는 스킬이 그때 채웁니다. 설정을 한 번에 점검·변경하거나 Google Chat 알림을 연결할 때 사용하며, 기존 사용자 설정은 보존합니다.</p>
       </div>
     </div>
 
@@ -1025,7 +1021,7 @@
         <h3 class="display-sm">gx-visualize · 구조·흐름 시각화</h3>
         <p>요구사항·진행 상태·변경 영향·서비스 구조를 근거와 연결된 한국어 HTML로 시각화합니다. 작업 산출물과 코드 위치를 함께 확인할 때 사용합니다.</p>
         <ul class="feature-list">
-          <li><strong>trace · progress</strong> — 요구사항 연결과 작업 단계별 상태</li>
+          <li><strong>trace · progress</strong> — 요구사항 연결과 작업 진행·검증 상태</li>
           <li><strong>impact · service</strong> — 변경 영향과 화면·API·서비스·데이터의 연결</li>
           <li><strong>코드 근거</strong> — 구조도에 관련 <code>file:line</code> 위치 표시</li>
           <li><strong>출력 경로</strong> — 작업별 결과는 <code>.dev/{branch-slug}/visual/</code>, 도메인 구조는 <code>.dev/architecture/</code></li>
@@ -1054,48 +1050,34 @@
   <div class="container">
     <div class="section-head">
       <p class="eyebrow">에이전트 팀</p>
-      <h2 class="display-lg">17개 역할로 나누는 책임</h2>
-      <p>요구사항·설계·구현·리뷰·분석의 책임을 나눕니다. 표시된 Opus·Sonnet은 Claude Code의 기본 티어이며, Codex에서는 설정과 현재 사용 가능한 모델에 따라 대응합니다. 이전 실행 경로의 호환 정의도 포함합니다.</p>
+      <h2 class="display-lg">9개 역할로 나누는 책임</h2>
+      <p>설계 비판·실패 테스트·구현·독립 리뷰·조사·영향 분석·윤문 검증의 책임을 나눕니다. 작은 수정은 주 대화가 직접 하고, 넓은 조사나 영향이 큰 작업만 역할에 맡깁니다. 모든 역할은 Claude Code에서 Opus로 동작하며, Codex에서는 설정과 현재 사용 가능한 모델에 따라 대응합니다.</p>
     </div>
 
     <div class="agent-group">
-      <div class="agent-group-head"><h3 class="display-sm">제품 · 설계</h3><span class="count">4</span></div>
+      <div class="agent-group-head"><h3 class="display-sm">TDD 개발</h3><span class="count">3</span></div>
       <div class="agent-grid">
-        <div class="agent"><div class="agent-name">product-owner <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">요구사항 구체화, PRD 작성, 인수 검증</div></div>
-        <div class="agent"><div class="agent-name">architect <span class="tag tag-opus">Opus</span></div><div class="agent-role">기술 설계 — 변경 범위, API, 구현 순서</div></div>
-        <div class="agent"><div class="agent-name">test-architect <span class="tag tag-opus">Opus</span></div><div class="agent-role">테스트 가능성과 격리 전략 평가</div></div>
-        <div class="agent"><div class="agent-name">design-critic <span class="tag tag-opus">Opus</span></div><div class="agent-role">설계 가정과 과도한 복잡성 검토</div></div>
+        <div class="agent"><div class="agent-name">red-writer <span class="tag tag-opus">Opus</span></div><div class="agent-role">승인된 동작의 실패 테스트만 작성 · 구현 코드는 보지 않음</div></div>
+        <div class="agent"><div class="agent-name">implementer <span class="tag tag-opus">Opus</span></div><div class="agent-role">실패 테스트를 통과시키는 최소 구현과 정리</div></div>
+        <div class="agent"><div class="agent-name">reviewer <span class="tag tag-opus">Opus</span></div><div class="agent-role">영향이 큰 구현에서 인수 기준 충족을 먼저 판정한 뒤 코드 품질 검토</div></div>
       </div>
     </div>
 
     <div class="agent-group">
-      <div class="agent-group-head"><h3 class="display-sm">구현</h3><span class="count">5</span></div>
+      <div class="agent-group-head"><h3 class="display-sm">설계 · 조사 · 영향 분석</h3><span class="count">4</span></div>
       <div class="agent-grid">
-        <div class="agent"><div class="agent-name">coder <span class="tag tag-opus">Opus</span></div><div class="agent-role">이전 구현 경로의 호환 정의 · 기본 TDD 경로에서는 미사용</div></div>
-        <div class="agent"><div class="agent-name">red-writer <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">요구사항에 따른 실패 테스트 작성</div></div>
-        <div class="agent"><div class="agent-name">implementer <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">격리 실행 시 GREEN·REFACTOR 구현</div></div>
-        <div class="agent"><div class="agent-name">green-coder <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">통과 최소 코드 작성 (단독 스킬 전용)</div></div>
-        <div class="agent"><div class="agent-name">refactor-coder <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">GREEN 유지하며 정리 (단독 스킬 전용)</div></div>
+        <div class="agent"><div class="agent-name">design-critic <span class="tag tag-opus">Opus</span></div><div class="agent-role">구현 전 설계의 가정·과도한 복잡성·근본 원인 비판</div></div>
+        <div class="agent"><div class="agent-name">researcher <span class="tag tag-opus">Opus</span></div><div class="agent-role">넓은 조사를 맡아 결론과 근거 위치만 돌려줌 · 주 대화 문맥 절약</div></div>
+        <div class="agent"><div class="agent-name">architect <span class="tag tag-opus">Opus</span></div><div class="agent-role">gx-lens 영향 분석 — 변경 범위·인터페이스·데이터 의존성</div></div>
+        <div class="agent"><div class="agent-name">security-auditor <span class="tag tag-opus">Opus</span></div><div class="agent-role">gx-lens 영향 분석 — 정책·보안·누락 시나리오 교차 검증</div></div>
       </div>
     </div>
 
     <div class="agent-group">
-      <div class="agent-group-head"><h3 class="display-sm">리뷰</h3><span class="count">3</span></div>
-      <div class="agent-grid">
-        <div class="agent"><div class="agent-name">qa-manager <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">이전 리뷰 경로의 호환 정의 · 기본 TDD 경로에서는 미사용</div></div>
-        <div class="agent"><div class="agent-name">reviewer <span class="tag tag-opus">Opus</span></div><div class="agent-role">수용 기준 충족을 먼저 판정한 뒤 코드 품질 검토</div></div>
-        <div class="agent"><div class="agent-name">security-auditor <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">정책 · 보안 · 허점 교차 검증</div></div>
-      </div>
-    </div>
-
-    <div class="agent-group">
-      <div class="agent-group-head"><h3 class="display-sm">윤문 검증 · 분석 · 복구</h3><span class="count">5</span></div>
+      <div class="agent-group-head"><h3 class="display-sm">윤문 검증</h3><span class="count">2</span></div>
       <div class="agent-grid">
         <div class="agent"><div class="agent-name">humanizer-fidelity <span class="tag tag-opus">Opus</span></div><div class="agent-role">정밀 교정 결과의 의미 보존 검증</div></div>
         <div class="agent"><div class="agent-name">humanizer-naturalness <span class="tag tag-opus">Opus</span></div><div class="agent-role">정밀 교정 결과의 과도한 윤문과 반복 표현 검토</div></div>
-        <div class="agent"><div class="agent-name">researcher <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">코드베이스 조사 + 기술 비교</div></div>
-        <div class="agent"><div class="agent-name">hacker <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">작업 정체 원인 분석과 대안 탐색</div></div>
-        <div class="agent"><div class="agent-name">simplifier <span class="tag tag-sonnet">Sonnet</span></div><div class="agent-role">복잡도 제거, 범위 축소</div></div>
       </div>
     </div>
   </div>
@@ -1111,7 +1093,7 @@
       <div class="safeguard-grid">
         <div class="safeguard">
           <span class="check"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="sg-text"><strong>명시한 완료점</strong> — 계획·검증·커밋·PR 가운데 요청한 범위에서 종료합니다. 머지도 별도 명시 요청이 필요합니다.</span>
+          <span class="sg-text"><strong>요청한 범위에서 종료</strong> — 기본은 검증·보고까지입니다. 커밋·PR은 요청하거나 설정에 정해 둔 경우에만 진행하고, 머지도 별도 명시 요청이 필요합니다.</span>
         </div>
         <div class="safeguard">
           <span class="check"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -1119,19 +1101,19 @@
         </div>
         <div class="safeguard">
           <span class="check"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="sg-text"><strong>브랜치 확인</strong> — 커밋 스킬은 main·master·develop에서 작업 브랜치를 만들어 옮길지 묻고, detached HEAD에서는 중단합니다.</span>
+          <span class="sg-text"><strong>보호 브랜치 커밋 금지</strong> — 커밋 스킬은 main·master·develop에 커밋하지 않고 <code>{type}/{설명}</code> 작업 브랜치를 만들어 그 브랜치에 커밋한 뒤 알립니다. detached HEAD에서는 중단합니다.</span>
         </div>
         <div class="safeguard">
           <span class="check"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="sg-text"><strong>민감 파일 점검</strong> — 환경 설정·키·인증 정보가 변경에 포함되면 커밋 전에 경고합니다.</span>
+          <span class="sg-text"><strong>민감 파일 제외</strong> — <code>.env*</code>·키 파일처럼 민감 패턴에 맞는 파일은 묻지 않고 커밋에서 빼고, 무엇이 빠졌는지 알립니다.</span>
         </div>
         <div class="safeguard">
           <span class="check"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="sg-text"><strong>생성 파일 점검</strong> — 빌드 결과나 의존성 폴더가 추적되면 제외 규칙 보완을 제안합니다.</span>
+          <span class="sg-text"><strong>생성 파일 점검</strong> — 빌드 결과가 Git에 추적되고 있으면 알리고, 원하면 추적만 해제합니다.</span>
         </div>
         <div class="safeguard">
           <span class="check"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="sg-text"><strong>완료 검증</strong> — 현재 코드와 검증 근거가 맞지 않으면 완료·커밋·PR 진행을 보류합니다. Claude Code는 커밋 전에 한 번만 묻고(bypassPermissions 모드는 경고만), Codex는 검증 전까지 멈춥니다.</span>
+          <span class="sg-text"><strong>완료 검증</strong> — 진행 중인 gx-tdd 작업은 커밋·PR 전에 지금 코드로 검증을 통과시키고, 통과하지 못하면 진행하지 않습니다. 검증 없이 올리라고 분명히 요청한 경우만(Claude Code) 진행하고 그 사실을 남기며, Codex는 검증 전까지 멈춥니다. gx-tdd 기록이 없는 단독 커밋은 "커밋 전 검증 안 함"으로 보고합니다.</span>
         </div>
       </div>
     </div>
@@ -1159,11 +1141,11 @@ codex.cmd plugin add oh-my-gx@oh-my-gx</code></pre></div>
         <p>작업할 프로젝트 폴더에서 새 세션을 엽니다. <code>/skills</code>에서 GX 스킬을, <code>/hooks</code>에서 훅 정의와 신뢰 상태를 확인하세요.</p>
         <div class="code-window"><pre class="code-body"><code>cd C:\path\to\your-project
 codex.cmd</code></pre></div>
-        <p>테스트·빌드 설정이 필요하면 gx-setup을 요청합니다. 프로젝트 이해나 계획 요청은 설정 변경 없이 시작할 수 있습니다.</p>
+        <p>설정 단계 없이 바로 요청하면 됩니다. 테스트·빌드 명령은 처음 검증할 때 찾아 저장합니다. 설정을 한 번에 점검하려면 gx-setup을 요청합니다.</p>
       </div>
     </div>
     <div class="card" style="margin-top:20px">
-      <h3>3. 채팅에서 목표와 완료점 요청</h3>
+      <h3>3. 채팅에서 목표와 범위 요청</h3>
       <p>아래는 Codex 채팅에 입력할 요청 예시입니다. 필요한 스킬 이름을 명시하고, 중요한 미정 사항에 대한 질문이 나오면 답변하세요.</p>
       <div class="code-window"><pre class="code-body"><code>oh-my-gx:gx-work로 이 프로젝트 구조를 파악해줘.
 oh-my-gx:gx-work로 로그인 입력 검증의 계획만 세워줘.
@@ -1171,7 +1153,7 @@ oh-my-gx:gx-work로 이 계획대로 구현하고 검증해줘.
 oh-my-gx:gx-edge-cases로 --base main 기준 변경의 엣지케이스를 조사해줘.
 oh-my-gx:gx-work로 구현이 끝난 주문 취소 기능의 빠진 엣지케이스를 조사해줘.
 oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code></pre></div>
-      <p>gx-work는 개발 진입 때 완료점을 묻고 PR까지를 추천합니다. 요청에 적은 완료점은 다시 묻지 않습니다. 검증된 변경의 커밋·PR만 필요하면 <code>oh-my-gx:gx-commit</code>, <code>oh-my-gx:gx-pull-request</code>를 직접 요청할 수 있습니다. 작업 브랜치와 환경별 실행 권한은 각 스킬에서 확인합니다.</p>
+      <p>어디까지 할지는 묻지 않습니다. 기본은 검증하고 보고하는 데까지이며, 커밋·PR이 필요하면 요청에 적거나 설정 <code>workflowDefaults.stopAt</code>에 정해 두세요. 검증된 변경의 커밋·PR만 필요하면 <code>oh-my-gx:gx-commit</code>, <code>oh-my-gx:gx-pull-request</code>를 직접 요청할 수 있습니다. 작업 브랜치와 환경별 실행 권한은 각 스킬에서 확인합니다.</p>
       <p><a class="btn btn-primary" href="codex/">Codex 사용 가이드</a></p>
     </div>
   </div>
@@ -1193,7 +1175,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
 
       <div class="rk">스킬 인식·로드</div>
       <div>지원</div>
-      <div class="hl">16개 스킬 배포 · 새 세션에서 로드 상태 확인</div>
+      <div class="hl">13개 스킬 배포 · 새 세션에서 로드 상태 확인</div>
 
       <div class="rk">설정 준비</div>
       <div>지원</div>
@@ -1203,7 +1185,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
       <div>스킬 파일 위치 기준</div>
       <div class="hl">설치 위치 기준 리소스 참조 · 공통 실행 지침 연결</div>
 
-      <div class="rk">역할 정의 17개</div>
+      <div class="rk">역할 정의 9개</div>
       <div>에이전트 정의 제공</div>
       <div class="hl">역할 본문·도구 목록·티어를 자식 에이전트에 전달</div>
 
@@ -1213,7 +1195,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
     </div>
 
     <p style="margin:28px auto 0; max-width:820px; text-align:center; font-size:15px; line-height:1.7;">
-      <strong style="color:var(--accent-amber)">기존 버전의 실측 근거</strong> — Windows Codex CLI 0.154.0에서 당시 17개 스킬의 로드와 setup → TDD → native 리뷰 → verify 흐름을 확인했습니다. 이 기록은 현재 16개 스킬 전체의 설치·질문 UI·실제 모델 실행을 입증하지 않습니다. 역할의 도구 목록은 권한 경계가 아닙니다. <a href="https://github.com/bs-koo/oh-my-gx/blob/main/docs/reports/2026-09-14-codex-validation.md">기존 실측 보고서</a>에서 확인 범위와 제한을 볼 수 있습니다.
+      <strong style="color:var(--accent-amber)">v4.0.0 실측 근거</strong> — 2026-12-07 Windows Codex CLI 0.172.0에서 작업 브랜치 수정, 계획만, 민감 파일을 뺀 커밋, 검증 전 커밋 차단의 네 시나리오를 실행해 통과했습니다. 훅 실행, 질문 UI, 역할 위임, PR 생성, Linux는 확인하지 못했습니다. 역할의 도구 목록은 권한 경계가 아닙니다. <a href="https://github.com/bs-koo/oh-my-gx/blob/main/tests/codex-smoke.md">Codex 실측 기록</a>에서 확인 범위와 제한을 볼 수 있습니다.
     </p>
   </div>
 </section>
@@ -1237,7 +1219,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
       </details>
       <details>
         <summary>계획만 요청하거나 기존 계획을 가져올 수 있나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body">네. 계획만 요청하면 <code>gx-work</code>가 계획을 대화로 제시하고 종료합니다. 파일을 만들거나 브랜치를 바꾸지 않습니다.</div>
+        <div class="faq-body">네. 계획만 요청하면 <code>gx-work</code>가 계획을 대화로 제시하고 종료합니다. 파일을 만들거나 브랜치를 바꾸지 않습니다. 이미 쓴 계획 문서가 있으면 “이 계획대로 구현해줘”처럼 함께 알려 주세요. 문서를 읽고 현재 코드와 대조한 계획을 보여 준 뒤 진행합니다.</div>
       </details>
       <details>
         <summary>도중에 멈추면 처음부터 다시 해야 하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
@@ -1245,25 +1227,26 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
       </details>
       <details>
         <summary>검증할 때마다 전체 테스트를 실행하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body">변경 영향에 맞는 범위를 선택합니다. 같은 실행에서 코드·명령·설정·검증 범위가 정확히 일치하는 결과만 재사용합니다. 필요한 근거가 부족하거나 영향 범위를 판단하기 어렵거나 사용자가 전체 회귀 검사를 요청하면 검사를 확대합니다.</div>
+        <div class="faq-body">아니요. 바꾼 부분과 관련된 테스트와 빌드만 한 번에 하나씩, 지금 코드로 실행합니다. 이전 실행 결과를 완료 근거로 재사용하지 않습니다. 사용자가 전체 테스트를 요청했거나 공통 설정·의존성이 바뀌어 범위를 좁힐 수 없을 때만 전체를 실행합니다.</div>
       </details>
       <details>
         <summary>커밋·PR·머지까지 자동으로 진행하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body"><code>gx-work</code>는 개발 진입 때 완료점(검증·커밋·PR)을 묻고 PR까지를 추천합니다. 요청에 적었거나 설정에서 정했으면 묻지 않으며, SVN과 직접 <code>gx-tdd</code> 호출은 검증까지입니다. 검증 후에 커밋이나 PR을 따로 요청할 수도 있습니다. 같은 범위에서 이미 허용한 작업은 허가를 반복해서 묻지 않으며, 머지는 별도 명시 요청이 있을 때 수행합니다.</div>
+        <div class="faq-body">아니요. 기본은 검증하고 보고하는 데까지이며 어디까지 할지 따로 묻지 않습니다. 커밋·PR은 요청에 적었거나(“PR까지 올려줘”) 설정 <code>workflowDefaults.stopAt</code>에 정해 두었을 때만 진행합니다. 검증 후에 커밋이나 PR을 따로 요청할 수도 있습니다. SVN 커밋은 직접 수행합니다. 같은 범위에서 이미 허용한 작업은 허가를 반복해서 묻지 않으며, 머지는 별도 명시 요청이 있을 때 수행합니다.</div>
       </details>
       <details>
         <summary>SVN 프로젝트에서도 사용할 수 있나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body">네. <code>gx-setup</code>에서 VCS를 확인하고 요구사항·설계·구현·리뷰를 진행할 수 있습니다. Git 전용 커밋·PR 스킬은 적용되지 않으며, SVN 커밋은 직접 수행합니다. SVN 검증은 Git의 영향 범위 선택·증거 재사용 대신 프로젝트별 테스트·빌드 명령을 직접 실행합니다.</div>
+        <div class="faq-body">네. SVN 작업 사본에서도 요구사항·설계·구현·리뷰를 진행할 수 있습니다. Git 전용 커밋·PR 스킬은 적용되지 않으며, SVN 커밋은 직접 수행합니다. SVN 검증도 관련 테스트·빌드를 실행하고, 실행 전후 작업 사본이 같은지 확인해 둡니다. 직접 커밋하라고 안내하기 전에 그 상태를 다시 대조하고, 달라졌으면 다시 검증합니다.</div>
       </details>
       <details>
         <summary>Codex에서도 쓸 수 있나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body">Codex용 역할·설정·실행 규약과 훅을 함께 제공합니다. <a href="#codex-start">Codex 시작 안내</a>에 따라 설치한 뒤 새 세션에서 <code>/skills</code>·<code>/hooks</code>를 확인하세요. 기존 Windows 실측 기록과 현재 배포 내용의 차이는 <a href="#harness">하네스 지원</a>에 표시했습니다. 세부 절차와 권한 제약은 <a href="codex/">Codex 사용 가이드</a>에서 확인할 수 있습니다.</div>
+        <div class="faq-body">Codex용 역할·설정·실행 규약과 훅을 함께 제공합니다. <a href="#codex-start">Codex 시작 안내</a>에 따라 설치한 뒤 새 세션에서 <code>/skills</code>·<code>/hooks</code>를 확인하세요. Windows 실측 범위와 확인하지 못한 항목은 <a href="#harness">하네스 지원</a>에 표시했습니다. 세부 절차와 권한 제약은 <a href="codex/">Codex 사용 가이드</a>에서 확인할 수 있습니다.</div>
       </details>
       <details>
         <summary>설치·업데이트 정보는 어디서 확인하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
         <div class="faq-body">
           환경별 설치와 업데이트 절차는 <a href="https://github.com/bs-koo/oh-my-gx#readme">저장소 README</a>와 <a href="codex/">Codex 사용 가이드</a>를 참고하세요. 배포 변경사항은 <a href="https://github.com/bs-koo/oh-my-gx/releases/latest">릴리스 노트</a>에서 확인할 수 있습니다. 업데이트 후에는 새 세션에서 스킬 목록과 훅 상태를 확인하세요.
-          <p><strong>v4.0.0 변경</strong> · 개발 스킬이 진행 순서 대신 목표·제약·완료 기준으로 동작합니다. 전체/핵심 모드, 모델 프로파일 선택, 개발 진입 질문을 없앴습니다. <code>gx-cross-review</code>는 v3.3.0에서 <a href="#edge-cases"><code>gx-edge-cases</code></a>로 바뀌었습니다.</p>
+          <p><strong>v4.1.0 변경</strong> · 단계별 단독 스킬 <code>gx-red</code>·<code>gx-green</code>·<code>gx-refactor</code>와 쓰지 않던 역할 8개를 없앴습니다. 실패 테스트부터 정리까지는 <code>gx-tdd</code>가 한 흐름으로 진행하고, 남은 역할 9개는 모두 Opus로 동작합니다.</p>
+          <p><strong>v4.0.0 변경</strong> · 개발 스킬이 진행 순서 대신 목표·제약·완료 기준으로 동작합니다. 전체/핵심 모드, 모델 프로파일 선택, 개발 진입 질문, 종료점 질문을 없앴고 기본은 검증·보고까지입니다. 작고 분명한 수정이 아니면 코드를 바꾸기 전에 계획을 한 번 승인받습니다. <code>gx-cross-review</code>는 v3.3.0에서 <a href="#edge-cases"><code>gx-edge-cases</code></a>로 바뀌었습니다.</p>
         </div>
       </details>
     </div>

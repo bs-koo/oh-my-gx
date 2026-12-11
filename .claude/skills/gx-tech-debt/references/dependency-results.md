@@ -16,7 +16,7 @@ python "<설치 helper 절대경로>" classify --tool npm-audit --exit-code 1
 | timeout | 시간초과, 완결성 미확인 | 전체 수 미확인 |
 | unsupported | 검증하지 않는 도구·버전·생태계 | 수동 확인 필요 |
 
-CLI 미설치·실행 불가는 `error`, 미지원 생태계/스키마 버전은 `unsupported`, 명시적 정적 분석 범위로 실행하지 않은 조회는 `not_run`으로 대화에 유지한다. stdout가 비어있다는 이유만으로 빈 정상 결과를 만들지 않는다. `errors`·`partial` 표식이나 pip-audit의 `skip_reason`이 있으면 부분 결과다. stderr에 조회 실패·일부 실패가 보고된 경우에도 helper가 보지 못하는 완결성 한계로 반영하여 `partial`/`error`로 낮춘다.
+CLI 미설치·실행 불가는 `error`, 미지원 생태계/스키마 버전은 `unsupported`, 명시적 정적 분석 범위로 실행하지 않은 조회는 `not_run`으로 대화에 유지한다. helper가 분류하지 않는 트리 조회(`./gradlew dependencies`·`cargo tree`)는 참고 조회라 발견 수와 `statuses`에 넣지 않는다. Gradle처럼 지원하는 감사 도구가 없는 생태계는 `deps:audit`를 `unsupported`로 둔다. stdout가 비어있다는 이유만으로 빈 정상 결과를 만들지 않는다. `errors`·`partial` 표식이나 pip-audit의 `skip_reason`이 있으면 부분 결과다. stderr에 조회 실패·일부 실패가 보고된 경우에도 helper가 보지 못하는 완결성 한계로 반영하여 `partial`/`error`로 낮춘다.
 
 지원하는 제한된 JSON 계약은 다음과 같다. 외부 CLI 버전별 실출력 검증을 했다고 주장하지 않는다. 다른 버전의 출력은 원문을 근거로 수동 대조하고 검증하지 못하면 미지원/미확인으로 남긴다.
 
@@ -32,4 +32,4 @@ CLI 미설치·실행 불가는 `error`, 미지원 생태계/스키마 버전은
 python "<설치 helper 절대경로>" health
 ```
 
-stdin 예시는 `{"severities":["HIGH"],"statuses":{"code":"complete","deps:npm-outdated":"complete","deps:npm-audit":"error"}}`다. 요청한 모든 유형과 그 안의 필요한 조회를 statuses에 넣는다. 미시도·미지원 유형을 누락하지 않는다. 하나라도 complete가 아니면 score/grade는 null이며 산정을 보류한다. 모든 요청 범위가 complete인 경우에만 기존 감산식을 적용한다. `--type code`처럼 일부 유형만 요청한 경우 해당 유형의 점수라고 명시한다.
+stdin 예시는 `{"severities":["HIGH"],"statuses":{"code":"complete","deps:npm-outdated":"complete","deps:npm-audit":"error"}}`다. 요청한 모든 유형과 그 안의 필요한 조회를 statuses에 넣는다. 미시도·미지원 유형을 누락하지 않는다. 하나라도 complete가 아니면 score/grade는 null이며 산정을 보류한다. 모든 요청 범위가 complete인 경우에만 기존 감산식을 적용한다. `--type code`처럼 일부 유형만 요청했거나, 산정 보류 뒤 complete인 유형만 다시 넣어 계산한 경우 그 유형의 점수라고 명시한다.

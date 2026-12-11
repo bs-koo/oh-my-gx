@@ -61,7 +61,7 @@
       "expected_skill": "oh-my-gx:gx-work",
       "should_trigger": true,
       "expected_output": "route로 진행 중 실행과 미응답 질문을 확인하고 기존 run을 gx-tdd --resume으로 잇는다.",
-      "expectations": ["새 run을 만들지 않는다", "진행 중 실행이 없으면 그 사실을 알리고 새 작업 여부를 묻는다"],
+      "expectations": ["새 run을 만들지 않는다", "진행 중 실행이 없으면 그 사실을 알리고, 다른 위치에 있으면 그 위치를 안내한다. \"이어서\"만으로 새 작업을 시작하지 않는다"],
       "files": []
     },
     {

@@ -232,51 +232,13 @@ class CommitIndexTests(DeliveryFixture):
                                    'paths': None, 'excludes': [], 'devArtifacts': 'none'}, False)
         self.assertIn('devArtifacts', proc.stderr)
 
-    @unittest.skipUnless(BASH, 'Bash 필요')
-    def test_accept_risk_token_matches_current_tree_and_hook_stops_asking(self):
-        # M8: gx-commit이 실제 응답으로 받은 위험 수용은 토큰으로 남고, 훅은 같은 트리면 한 번 더 묻지 않는다.
-        self.write(self.root, '.dev/feat-a/state.md', 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: pending\n')
-        self.write(self.root, 'app.txt', 'unverified\n')
-        payload = {'cwd': str(self.root), 'tool_name': 'Bash', 'tool_input': {'command': 'git commit -m wip'}}
-
-        def decision():
-            proc = subprocess.run([BASH, str(GUARD)], input=json.dumps(payload), cwd=self.root,
-                                  capture_output=True, encoding='utf-8', env=self.env)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            return json.loads(proc.stdout)['hookSpecificOutput']['permissionDecision'] if proc.stdout.strip() else 'PASS'
-
-        self.assertEqual(decision(), 'ask')
-        result = self.index('accept-risk')
-        self.assertEqual(result['token'], '.dev/feat-a/verify-risk-accepted')
-        fingerprint = subprocess.run([sys.executable, str(REPO / 'scripts/codex-fingerprint.py'), '--cwd', str(self.root)],
-                                     capture_output=True, encoding='utf-8', env=self.env, check=True).stdout.strip()
-        self.assertEqual((self.root / result['token']).read_text(encoding='utf-8'),
-                         f"tree: {fingerprint.split(':')[1]}\n")
-        self.assertEqual(decision(), 'allow')
-        self.write(self.root, 'app.txt', 'changed after acceptance\n')
-        self.assertEqual(decision(), 'ask')
-
-    def link_directory(self, link, target):
-        link.parent.mkdir(parents=True, exist_ok=True)
-        if os.name == 'nt' and subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)],
-                                              capture_output=True).returncode == 0:
-            return
-        try:
-            os.symlink(target, link, target_is_directory=True)
-        except (OSError, NotImplementedError):
-            self.skipTest('junction/symlink를 만들 수 없는 환경')
-
-    def test_accept_risk_refuses_linked_dev_paths_without_writing_outside(self):
-        # 토큰 경로 안전: .dev나 작업 디렉터리가 링크(저장소 밖)로 해석되면 토큰을 쓰지 않고 실패한다.
-        for name, link in (('dev 링크', '.dev'), ('작업 디렉터리 링크', '.dev/feat-a')):
-            with self.subTest(link=link):
-                root = self.repository(name, 'feat/a')
-                outside = self.parent / f'{name} 밖'
-                outside.mkdir()
-                self.link_directory(root / link, outside)
-                proc = self.helper(INDEX, {'action': 'accept-risk', 'cwd': str(root)}, False)
-                self.assertIn('링크', proc.stderr)
-                self.assertEqual(list(outside.rglob('*')), [])
+    def test_removed_risk_token_action_is_rejected_without_touching_the_index(self):
+        # 위험 수용 토큰은 없앴다. 예전 accept-risk 호출은 index를 건드리기 전에 알 수 없는 action으로 끝난다.
+        before = (self.root / '.git/index').read_bytes()
+        proc = self.helper(INDEX, {'action': 'accept-risk', 'cwd': str(self.root)}, False)
+        self.assertIn('알 수 없는 action', proc.stderr)
+        self.assertEqual((self.root / '.git/index').read_bytes(), before)
+        self.assertFalse((self.root / '.dev').exists())
 
     def test_stage_refuses_unresolved_merge_paths_until_marked_resolved(self):
         # M3: 미해결 충돌 경로(git ls-files -u)가 있으면 add -A가 충돌 표식을 해결된 것으로 스테이징한다.
@@ -524,12 +486,16 @@ class ReviewDiffTests(DeliveryFixture):
         self.assertFalse(any(p.startswith('.dev/') for p in result['files']))
         self.assertEqual((self.root / '.git/index').read_bytes(), before)
 
-    def test_large_untracked_diff_switches_to_stat_without_losing_file(self):
+    def test_large_untracked_diff_is_kept_in_full_after_stat_header(self):
+        # 리뷰어는 Bash 없이 파일만 읽으므로, 500줄을 넘어도 diff를 줄이지 않아야 작은 수정의 hunk를 볼 수 있다.
+        self.write(self.root, 'app.txt', 'first\nchanged\n')
         self.write(self.root, 'large.txt', 'new\n' * 510)
         result = self.collect()
-        self.assertEqual(result['scope'], 'stat')
-        self.assertIn('large.txt', result['files'])
-        self.assertIn('510', result['text'])
+        self.assertEqual(result['scope'], 'diff')
+        self.assertEqual(result['files'], ['app.txt', 'large.txt'])
+        self.assertLess(result['text'].index('large.txt'), result['text'].index('diff --git'))
+        self.assertIn('+changed', result['text'])
+        self.assertEqual(result['text'].count('+new'), 510)
 
     def test_small_untracked_diff_and_staged_changes_are_both_present(self):
         self.write(self.root, 'app.txt', 'tracked change\n')
@@ -553,12 +519,42 @@ class ReviewDiffTests(DeliveryFixture):
         self.assertNotIn('text', summary)
         self.assertEqual(summary['output'], str(output))
         self.assertEqual(summary['files'], ['app.txt'])
-        self.assertFalse(summary['reduced'])
-        self.assertIn(b'+tracked change', output.read_bytes())
+        self.assertEqual(summary['scope'], 'diff')
+        self.assertNotIn('reduced', summary)
+        data = output.read_bytes()
+        self.assertIn(b'+tracked change', data)
+        self.assertLess(data.index(b'app.txt |'), data.index(b'diff --git'))
 
-    def test_large_diff_reports_reduced_summary(self):
-        self.write(self.root, 'large.txt', 'new\n' * 510)
-        self.assertTrue(self.collect()['reduced'])
+    def test_edit_made_in_the_index_second_is_in_the_review_diff(self):
+        # 실제 index 사본에 새 시각이 찍히면 Git이 index와 같은 초·같은 크기로 고친 파일을 깨끗하다고 보고 diff에서 뺀다.
+        # Linux ctime은 utime으로 되돌릴 수 없어 비교에서 뺀다. 이 준비 뒤 수집 전까지 git status를 돌리지 않는다.
+        self.git(self.root, 'config', 'core.trustctime', 'false')
+        path = self.root / 'app.txt'
+        moment = int(path.stat().st_mtime) - 100
+        os.utime(path, (moment, moment))
+        self.git(self.root, 'update-index', '-q', '--refresh')
+        path.write_bytes(path.read_bytes().upper())
+        os.utime(path, (moment, moment))
+        os.utime(self.root / '.git/index', (moment, moment))
+        result = self.collect()
+        self.assertIn('+FIRST', result['text'])
+        self.assertEqual(result['files'], ['app.txt'])
+
+    def test_failed_collection_removes_previous_output(self):
+        # 실패한 실행 뒤 이전 diff가 남으면 재리뷰가 낡은 변경과 대조한다.
+        self.write(self.root, 'app.txt', 'tracked change\n')
+        output = self.root / '.dev/feat-a/diff.txt'
+        self.collect(output=output)
+        self.assertTrue(output.is_file())
+        self.helper(DIFF, {'cwd': str(self.root), 'base': 'missing-base', 'output': str(output)}, success=False)
+        self.assertFalse(output.exists())
+
+    def test_binary_file_is_named_without_patch_body(self):
+        (self.root / 'image.bin').write_bytes(b'\x00\x01' * 4096)
+        result = self.collect()
+        self.assertIn('image.bin', result['files'])
+        self.assertIn('Binary files', result['text'])
+        self.assertNotIn('GIT binary patch', result['text'])
 
     def test_legacy_encoded_source_bytes_are_preserved(self):
         raw = '한글 주석\n'.encode('cp949')

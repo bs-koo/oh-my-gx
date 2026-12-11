@@ -43,7 +43,8 @@ def find_bash():
 
     for path in candidates:
         normalized = str(path).replace("\\", "/").lower() if path else ""
-        if normalized.endswith("/windows/system32/bash.exe"):
+        # System32\bash.exe와 WindowsApps\bash.exe(앱 실행 별칭)는 WSL을 띄운다 — run-hook.cmd와 같은 제외 규칙.
+        if normalized.endswith(("/windows/system32/bash.exe", "/microsoft/windowsapps/bash.exe")):
             continue
         if path and Path(path).is_file():
             return path
@@ -60,8 +61,8 @@ def run_guard(payload: dict, *, bash: str | None = None) -> dict | None:
     if not isinstance(cwd, str) or not Path(cwd).is_absolute() or not Path(cwd).is_dir():
         return deny("GX 훅의 작업 경로가 유효하지 않습니다.")
 
-    # Claude Code의 G3 확인 생략(bypassPermissions·위험 수용 토큰·베이스 병합 커밋)은 Codex에 적용하지 않는다.
-    # Codex는 verify 미통과 커밋을 위험 수용 없이 차단한다(ask → deny). 훅은 GX_HOOK_HARNESS=codex면 토큰도 무시한다.
+    # Claude Code의 G3 확인 생략(bypassPermissions·베이스 병합 커밋)은 Codex에 적용하지 않는다.
+    # Codex는 verify 미통과 커밋을 차단한다(ask → deny). 훅은 GX_HOOK_HARNESS=codex면 병합 완화도 끈다.
     payload = {key: value for key, value in payload.items() if key != "permission_mode"}
     try:
         proc = subprocess.run(

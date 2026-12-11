@@ -184,7 +184,7 @@
 
 ### E16. Curly 따옴표 [P3]
 
-**문제:** ChatGPT가 curly quotes(\u201c...\u201d)를 사용. 코드나 기술 문서에서 문제 유발.
+**문제:** ChatGPT가 curly quotes(“...”)를 사용. 코드나 기술 문서에서 문제 유발.
 
 **원칙:** 모두 straight quotes("...")로 교체.
 

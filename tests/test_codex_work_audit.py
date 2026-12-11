@@ -95,12 +95,14 @@ class WorkIdFormatDocTests(unittest.TestCase):
 class ContextBoundaryTests(unittest.TestCase):
     """F18·F25·F27·F38·F41: gx-context의 run 위치·직접 호출 안내·재질문·임시 파일."""
 
-    def test_intake_uses_run_directory_and_returns_work_id(self):
+    def test_intake_reports_in_conversation_and_returns_work_id(self):
+        # v4: gx-work는 run-id·인계 파일 없이 gx-context를 부른다. 결과는 대화로 보고한다.
         intake = read(CONTEXT / "references/intake.md")
-        self.assertIn(".dev/<run-id>/context-intake.json", intake)
-        self.assertNotIn(".dev/{run-id}/", intake)
+        for stale in ("context-intake.json", "context-handoff.json", ".dev/<run-id>/", ".dev/{run-id}/"):
+            self.assertNotIn(stale, intake)
         returned = intake.split("## 반환과 종료", 1)[1]
         self.assertIn("work-id", returned)
+        self.assertIn("인계 파일을 만들지 않는다", returned)
 
     def test_direct_call_points_to_work_instead_of_claiming_handoff(self):
         intake = read(CONTEXT / "references/intake.md")
@@ -112,7 +114,7 @@ class ContextBoundaryTests(unittest.TestCase):
         self.assertIn("/oh-my-gx:gx-work", read(CONTEXT / "SKILL.md"))
 
     def test_scan_confirmation_offers_cancel(self):
-        a0 = read(CONTEXT / "SKILL.md").split("### A-0. 사용자 확인", 1)[1].split("### A-1.", 1)[0]
+        a0 = read(CONTEXT / "modes/create.md").split("### A-0. 사용자 확인", 1)[1].split("### A-1.", 1)[0]
         self.assertIn('label: "취소"', a0)
         self.assertIn('"취소" →', a0)
 
@@ -130,9 +132,11 @@ class ContextBoundaryTests(unittest.TestCase):
         self.assertNotIn("gx-work·gx-tdd의 AC 상한", read(CONTEXT / "modes/plan.md"))
 
     def test_dev_ignore_answer_is_reused_within_the_run(self):
-        reuse = section(read(REFS / "dev-ignore-check.md"), "## 4. 같은 run의 결과 재사용")
-        for marker in (".dev/<run-id>/decisions.md", "그대로 두기", "다시 묻"):
+        # 4.1.0: 같은 대화 안에서만 답을 재사용하고 .dev/<run-id>/ 기록 파일은 만들지 않는다.
+        reuse = section(read(REFS / "dev-ignore-check.md"), "## 4. 같은 대화의 결과 재사용")
+        for marker in ("그대로 두기", "다시 묻", "기록 파일을 만들지 않는다"):
             self.assertIn(marker, reuse)
+        self.assertNotIn(".dev/<run-id>/decisions.md", reuse)
 
 
 class ResearchOutputTests(unittest.TestCase):

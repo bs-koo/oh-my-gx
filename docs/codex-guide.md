@@ -8,7 +8,7 @@ permalink: /codex/
 
 oh-my-gx는 프로젝트 지식 관리, 요구사항 정의, 설계·구현·리뷰·검증과 PR 생성을 지원하는 개발 워크플로입니다. Claude Code와 Codex에서 도메인 문서와 작업 계획을 정리하고, 테스트 주도 개발(TDD), 코드 리뷰, 최종 검증을 연결합니다. 설치 패키지는 `oh-my-gx`이며 커밋·PR은 요청한 범위에 따라 진행합니다.
 
-**설치 → 프로젝트에서 Codex 실행 → 필요 시 환경 설정 → gx-work로 작업 요청** 순서로 시작합니다. 이전 버전의 실측 환경은 Windows Codex CLI 0.154.0입니다.
+**설치 → 프로젝트에서 Codex 실행 → 바로 gx-work로 작업 요청** 순서로 시작합니다. 별도 설정 단계는 없으며 필요한 설정은 쓰는 스킬이 그때 채웁니다. v4.0.0은 Windows Codex CLI 0.172.0에서 실측했습니다(아래 4절 끝).
 
 ## 1. 설치
 
@@ -35,25 +35,21 @@ cd C:\path\to\your-project
 codex.cmd
 ```
 
-Codex 입력창의 `/skills`에서 GX 스킬 16개를 확인하고, `/hooks`에서 GX 훅 정의와 신뢰 상태를 확인합니다. 훅이 표시되지 않거나 신뢰되지 않으면 보호 훅이 실행된다고 볼 수 없습니다.
+Codex 입력창의 `/skills`에서 GX 스킬 13개를 확인하고, `/hooks`에서 GX 훅 정의와 신뢰 상태를 확인합니다. 훅이 표시되지 않거나 신뢰되지 않으면 보호 훅이 실행된다고 볼 수 없습니다.
 
 ## 2. 채팅으로 사용
 
 다음은 **Codex 채팅창에 입력하는 요청 예시**입니다. 터미널 명령이 아닙니다.
 
 ```text
-oh-my-gx:gx-setup 스킬로 이 프로젝트를 준비해줘.
-```
-
-setup이 프로젝트의 테스트·빌드 명령과 설정을 확인합니다. 기존 `.claude/config.json`의 사용자 정의 설정을 보존하며, Codex에서도 이 파일을 공통 프로젝트 설정으로 사용합니다.
-
-```text
 oh-my-gx:gx-work로 로그인 입력 검증 기능을 구현해줘.
 ```
 
-기존 문서·컨텍스트·상태를 확인하고 필요한 조사·문서 작업만 수행합니다. 개발 요청이면 gx-tdd로 넘깁니다. 작은 수정도 테스트나 구현을 고치기 전에 기대 동작·변경 범위·검증 방법을 사용자에게 보여 주고 현재 작업의 `state.md`에 계획을 남깁니다. 분명하고 위험이 낮은 작은 수정은 별도 승인 없이 진행합니다. 넓은 작업이나 업무 계약 변경은 사용자 결과·인수 기준을 담은 계획을 확인받습니다. 이미 승인한 동일 범위는 이어서 사용합니다.
+기존 문서·컨텍스트·상태를 확인하고 필요한 조사·문서 작업만 수행합니다. 개발 요청이면 gx-tdd로 넘깁니다. 작은 수정도 테스트나 구현을 고치기 전에 기대 동작·변경 범위·검증 방법을 사용자에게 보여 주고 현재 작업의 `state.md`에 계획을 남깁니다. 한두 파일의 분명하고 위험이 낮은 수정은 별도 승인 없이 진행합니다. 그 밖의 변경은 코드를 바꾸기 전에 사용자 결과·인수 기준을 담은 최종 계획을 한 번 승인받습니다. 이미 승인한 동일 범위는 이어서 사용합니다.
 
 gx-tdd는 목표, 제약, 완료 기준을 지키며 진행 방법을 스스로 정합니다. 바뀐 동작은 실패하는 테스트로 먼저 확인하고, 마지막에 gx-verify(관련 테스트·빌드)를 통과시킵니다. 앱 실행 확인은 요청했을 때만 합니다. 기본은 검증하고 보고하는 데까지이며, 커밋·PR은 요청했거나 설정 `workflowDefaults.stopAt`에 정했을 때만 합니다.
+
+설정은 프로젝트의 `.claude/config.json`을 Claude Code와 함께 씁니다. 테스트·빌드 명령은 처음 검증할 때 프로젝트 `CLAUDE.md`와 빌드 파일에서 찾아 검증을 시작하기 전에 `projectTypes`에 없는 값만 저장하고, PR 대상 브랜치를 물어서 정했으면 `conventions.baseBranch`에 저장합니다. `gh` 로그인과 `.dev` 공유 여부는 쓰는 시점에 확인합니다. 설정을 한 번에 점검·변경하거나 Google Chat 알림을 연결하려면 `oh-my-gx:gx-setup 스킬로 설정을 점검해줘`처럼 요청합니다. 기존 사용자 정의 설정은 보존합니다.
 
 작업 계획(W)의 작업이면 선행과 배정을 확인하고 검증 결과를 받은 뒤 W 및 관련 원장에 반영합니다. 공통 브랜치가 있는 팀은 요청한 종료점이 원격 공유를 허용할 때 그 작업 브랜치에만 착수 기록을 올립니다. 로컬 실행, 원격 미확인, 공유된 배정은 구별해 보고합니다. 여러 작업에 적용할 확정 정책은 관련 context 문서에 결정 근거를 연결합니다. W가 없는 작은 수정을 팀 작업표나 요구사항 원장에 새로 등록하는 것은 요청받은 경우에만 합니다. 읽기 전용과 문서 수정 금지를 지킵니다.
 
@@ -94,26 +90,26 @@ oh-my-gx:gx-pull-request로 main 대상 PR을 만들어줘.
 
 ### 질문 대기와 모델 배정
 
-필수 선택·승인 질문은 본문과 선택지를 대화에 표시하고 실제 답변을 기다립니다. 비동기 질문 등록이나 추천 항목 선택 상태는 답변으로 취급하지 않습니다. 자연어로 답해도 같은 계획에 대한 실제 응답이면 기존 질문에 기록하고 그 실행을 이어갑니다. 무인 실행에서 필수 답변을 받을 수 없으면 중단 사유를 남깁니다. 도구 용도 제한과 기록·재개 절차는 [질문 계약](../.claude/skills/gx-work/references/codex-questions.md)을 참고하세요.
+필수 선택·승인 질문은 본문과 선택지를 대화에 표시하고 실제 답변을 기다립니다. 비동기 질문 등록이나 추천 항목 선택 상태는 답변으로 취급하지 않습니다. 자연어로 답해도 같은 계획에 대한 실제 응답이면 기존 질문에 기록하고 그 실행을 이어갑니다. 무인 실행에서 필수 답변을 받을 수 없으면 중단 사유를 남깁니다. 도구 용도 제한과 기록·재개 절차는 [질문 계약](https://github.com/bs-koo/oh-my-gx/blob/main/.claude/skills/gx-work/references/codex-questions.md)을 참고하세요.
 
-자식 모델은 설치된 정책 helper가 현재 spawn 허용 목록과 effort를 확인해 결정합니다. 기본 high는 최신 허용 Astra/low, mid는 최신 허용 Sol/medium을 선택합니다. 세션이 직접 하는 구현은 현재 메인 모델을 따릅니다. 미지원 계열의 대체 사유와 두 티어가 같은 모델로 배정된 경우를 표시합니다.
+자식 모델은 설치된 정책 helper가 현재 spawn 허용 목록과 effort를 확인해 결정합니다. GX 역할 9개는 모두 high 티어(Claude Code의 Opus)이며, 기본으로 최신 허용 Astra를 effort low로 씁니다. 세션이 직접 하는 구현은 현재 메인 모델을 따릅니다. 미지원 계열을 대체했으면 그 사유를 표시합니다.
 
 프로젝트 `.claude/config.json`에 선택적으로 티어 설정을 추가할 수 있습니다. 설정은 실제 세션에서 지원되는 모델·effort여야 하며 사용자 전역 Codex 설정과 메인 모델을 자동으로 변경하지 않습니다.
 
 ```json
-{"codex":{"modelTiers":{"high":{"family":"astra","reasoning_effort":"low"},"mid":{"family":"sol","reasoning_effort":"medium"}}}}
+{"codex":{"modelTiers":{"high":{"family":"astra","reasoning_effort":"low"}}}}
 ```
 
-설정을 비워도 위 자동 최신 정책을 사용합니다. 특정 버전을 유지하려면 `family` 대신 `model`을 지정합니다. 날짜 snapshot·preview·별칭의 최신 순서는 모델 이름만으로 추측하지 않습니다. 호출별 요청 모델·effort와 확인 가능한 실제 관측값은 구분해 기록합니다. 정책 계산이 실제 앱 UI·하네스 모델 호출까지 검증한 것은 아닙니다. [모델 정책과 단계별 배정표](../.claude/skills/gx-work/references/codex-models.md)를 참고하세요.
+설정을 비워도 위 자동 최신 정책을 사용합니다. 특정 버전을 유지하려면 `family` 대신 `model`을 지정합니다. 날짜 snapshot·preview·별칭의 최신 순서는 모델 이름만으로 추측하지 않습니다. 호출별 요청 모델·effort와 확인 가능한 실제 관측값은 구분해 기록합니다. 정책 계산이 실제 앱 UI·하네스 모델 호출까지 검증한 것은 아닙니다. [모델 정책과 역할별 배정](https://github.com/bs-koo/oh-my-gx/blob/main/.claude/skills/gx-work/references/codex-models.md)를 참고하세요.
 
 ## 3. Superpowers와 함께 사용
 
-Superpowers와 GX는 별도 플러그인입니다. GX 사용에 Superpowers 설치가 필수는 아닙니다. gx-work는 의도·상태를 파악해 필요한 스킬을 선택하고 결과와 다음 단계를 제안합니다. 고정된 brainstorming → writing-plans 단계를 GX에 추가하지 않으며 도메인/요구사항/W 관리는 context, 개발은 gx-tdd가 맡습니다. 둘 다 설치했다면 사용할 스킬 이름을 명시하세요.
+Superpowers와 GX는 별도 플러그인입니다. GX 사용에 Superpowers 설치가 필수는 아닙니다. gx-work는 의도·상태를 파악해 필요한 스킬을 선택하고 결과와 다음 단계를 제안합니다. 고정된 brainstorming → writing-plans 단계를 GX에 추가하지 않으며 도메인/요구사항/W 관리는 context, 개발은 gx-tdd가 맡습니다. 둘 다 설치했다면 사용할 스킬 이름을 명시하세요. GX로 시작한 작업은 계획·디버깅·리뷰 대응도 GX 흐름으로 하고, 다른 플러그인의 같은 용도 스킬은 이름으로 지정했을 때만 씁니다. 어떤 스킬로 시작할지는 스킬 본문으로 정할 수 없으므로, 개발을 GX로 하려면 프로젝트 `CLAUDE.md`·`AGENTS.md`에 "개발 요청은 oh-my-gx:gx-work로 시작한다" 한 줄을 넣으세요.
 
 | 원하는 작업 | 채팅 예시 |
 |---|---|
 | Superpowers로 계획 작성 | `Superpowers writing-plans로 구현 계획을 작성해줘` |
-| GX로 프로젝트 준비 | `oh-my-gx:gx-setup 스킬로 준비해줘` |
+| GX 설정 한 번에 점검(선택) | `oh-my-gx:gx-setup 스킬로 설정을 점검해줘` |
 | GX로 개발 시작 | `oh-my-gx:gx-work로 이 기능을 구현해줘` |
 | GX로 계획만 작성 | `oh-my-gx:gx-work로 이 기능의 계획만 작성해줘` |
 | GX로 구현부터 PR까지 | `oh-my-gx:gx-work로 이 기능을 구현하고 PR까지 올려줘` |
@@ -139,4 +135,4 @@ codex.cmd plugin list --json
 | 보호 훅이 안 보임 | `/hooks`에서 GX 정의·신뢰 확인 |
 | 엣지케이스 조사 범위가 비어 있음 | 커밋된 변경의 `--base <ref>` 또는 확인할 파일·기능 지정 |
 
-이전 버전은 [PR #89](https://github.com/bs-koo/oh-my-gx/pull/89)의 수정 브랜치에서 설치된 GX 스킬 17개와 핵심 작업 흐름을 실측했습니다. 이 기록은 현재 버전의 새 설치 발견과 실제 UI 동작을 입증하지 않습니다. RED 역할의 구현 소스 미열람은 독립 trace가 없어 미확인이며, 역할 도구 목록은 권한을 강제하는 경계가 아닙니다. 전체 결과는 [실측 보고서](https://github.com/bs-koo/oh-my-gx/blob/main/docs/reports/2026-09-14-codex-validation.md)를 참고하세요.
+v4.0.0은 2026-12-07 Windows Codex CLI 0.172.0에서 격리한 Codex 홈에 로컬 marketplace로 설치해 네 시나리오(작업 브랜치에서 수정하고 기존 미커밋 변경 보존, 계획만, `.env`를 뺀 커밋, 검증 전 커밋 차단)를 시나리오마다 1회 실행했고 모두 통과했습니다. 판정은 모델의 말이 아니라 파일과 Git 상태로 했습니다. 훅 실행(신뢰 등록 없음), 질문 UI와 응답 기록, 역할 위임, PR 생성, Linux, `workspace-write` 샌드박스는 확인하지 못했습니다. 역할 도구 목록은 권한을 강제하는 경계가 아닙니다. 시나리오와 증거 기준은 [Codex 실측 기록](https://github.com/bs-koo/oh-my-gx/blob/main/tests/codex-smoke.md)을, 이전 버전(스킬 17개)의 실측은 [PR #89](https://github.com/bs-koo/oh-my-gx/pull/89)와 [실측 보고서](https://github.com/bs-koo/oh-my-gx/blob/main/docs/reports/2026-09-14-codex-validation.md)를 참고하세요.

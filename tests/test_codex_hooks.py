@@ -160,6 +160,21 @@ class BashLookupTests(unittest.TestCase):
         ), patch.object(hook.Path, "is_file", autospec=True, side_effect=exists):
             self.assertIsNone(hook.find_bash())
 
+    def test_windows_rejects_windowsapps_alias_when_git_bash_is_missing(self):
+        """Returning the WindowsApps app-execution alias (WSL) as Bash must fail closed."""
+        alias = r"C:\Users\me\AppData\Local\Microsoft\WindowsApps\bash.exe"
+
+        def exists(path):
+            return str(path).replace("\\", "/").lower().endswith(
+                "/microsoft/windowsapps/bash.exe"
+            )
+
+        windows_os = SimpleNamespace(name="nt", environ=os.environ)
+        with patch.object(hook, "os", windows_os), patch.object(
+            hook.shutil, "which", return_value=alias
+        ), patch.object(hook.Path, "is_file", autospec=True, side_effect=exists):
+            self.assertIsNone(hook.find_bash())
+
     def test_windows_accepts_git_bash_found_only_on_path(self):
         """Rejecting a non-WSL Git Bash from a custom user PATH must fail here."""
         custom_git_bash = r"D:\Tools\Git\bin\bash.exe"

@@ -37,6 +37,12 @@ class QuestionGateTests(unittest.TestCase):
         self.response["question_set_id"] = pending["question_set_id"]
         return pending
 
+    def use_branch(self, name):
+        # 결정 기록 훅은 Git·SVN 작업 사본의 루트 .dev/<브랜치>에만 기록한다.
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/" + name], cwd=self.root, check=True,
+                       capture_output=True)
+
     def test_register_preserves_phase_visible_questions_and_both_payloads(self):
         value = self.register()
         self.assertEqual(value["phase"], "design")
@@ -274,6 +280,7 @@ class QuestionGateTests(unittest.TestCase):
             self.assertFalse((self.directory / gate.PENDING).exists())
 
     def test_sync_hook_does_not_duplicate_helper_owned_question_record(self):
+        self.use_branch("no-branch")
         self.directory = self.root / ".dev" / "no-branch"
         self.run_gate = lambda command, value=None: gate.run(command, self.root, ".dev/no-branch", value)
         self.register()
@@ -293,6 +300,7 @@ class QuestionGateTests(unittest.TestCase):
         self.assertEqual((self.directory / "decisions.md").read_text(encoding="utf-8").count("**Q.**"), 1)
 
     def test_same_question_and_choice_after_completion_is_an_independent_hook_event(self):
+        self.use_branch("no-branch")
         self.directory = self.root / ".dev" / "no-branch"
         self.run_gate = lambda command, value=None: gate.run(command, self.root, ".dev/no-branch", value)
         self.register()

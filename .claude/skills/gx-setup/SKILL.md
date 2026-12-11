@@ -1,7 +1,7 @@
 ---
 name: gx-setup
 argument-hint: "[--inspect]"
-description: oh-my-gx의 초기 설정이나 현재 프로젝트의 설정 진단만 요청할 때 사용한다.
+description: oh-my-gx 설정을 한 번에 점검·변경하거나, 설정 진단이나 Google Chat 알림 연결을 요청할 때 사용한다. 처음 쓸 때 꼭 실행할 필요는 없다.
 disable-model-invocation: true
 allowed-tools:
   - "Bash(echo *)"
@@ -29,12 +29,12 @@ allowed-tools:
 
 # 프로젝트 설정
 
-플러그인 초기 설정을 단계별로 수행한다.
+플러그인 설정을 한 번에 점검·변경한다. 처음에 꼭 실행할 필요는 없다. 테스트·빌드 명령은 gx-verify가, PR 대상 브랜치는 gx-pull-request가, gh 로그인과 `.dev` 공유는 각 스킬이 쓰는 시점에 확인하고 설정에 채운다. 이 스킬은 그 값을 한꺼번에 정하거나 진단할 때, Google Chat 알림을 연결할 때 쓴다.
 
 **하네스 적응**: 이 문서는 Claude Code 도구명으로 서술한다. 다른 하네스에서 실행 중이면 아래 대응으로 옮겨 수행한다.
 
 Codex에서는 먼저 `Read("../gx-work/references/codex-runtime.md")`로 공통 실행 규약을 읽고, 이 스킬의 절차·게이트를 유지한다. 상대경로는 이 SKILL.md 위치 기준이다.
-Codex config helper의 설치 경로는 **이 SKILL.md 디렉토리 기준** [../../../scripts/codex-project-config.py](../../../scripts/codex-project-config.py)다. 실제 설치된 SKILL.md 절대경로 `SKILL_PATH`에 대해 `Path(SKILL_PATH).resolve().parents[3]`가 `GX_PLUGIN_ROOT`이며, `.codex-plugin/plugin.json`과 helper의 존재를 확인한다. Windows PowerShell: `$skillPath = (Resolve-Path -LiteralPath '<installed SKILL.md>').Path; $pluginRoot = (Resolve-Path -LiteralPath (Join-Path (Split-Path -Parent $skillPath) '..\..\..')).Path; $helper = (Resolve-Path -LiteralPath (Join-Path $pluginRoot 'scripts/codex-project-config.py')).Path`. 아래 config 명령의 `<GX_PLUGIN_ROOT>`는 이 경로로만 치환하고, Windows에서는 확인한 `$helper` 절대경로를 사용한다.
+config helper의 설치 경로는 **이 SKILL.md 디렉토리 기준** [../../../scripts/codex-project-config.py](../../../scripts/codex-project-config.py)다. 실제 설치된 SKILL.md 절대경로 `SKILL_PATH`에 대해 `Path(SKILL_PATH).resolve().parents[3]`가 `GX_PLUGIN_ROOT`이며, `.codex-plugin/plugin.json`과 helper의 존재를 확인한다. Windows PowerShell: `$skillPath = (Resolve-Path -LiteralPath '<installed SKILL.md>').Path; $pluginRoot = (Resolve-Path -LiteralPath (Join-Path (Split-Path -Parent $skillPath) '..\..\..')).Path; $helper = (Resolve-Path -LiteralPath (Join-Path $pluginRoot 'scripts/codex-project-config.py')).Path`. 아래 config 명령의 `<GX_PLUGIN_ROOT>`는 이 경로로만 치환하고, Windows에서는 확인한 `$helper` 절대경로를 사용한다.
 Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Content -Encoding UTF8`.
 
 - `AskUserQuestion` → 공통 codex-runtime의 질문 대기 계약으로 옮긴다. 실제 모드·용도가 허용하는 `request_user_input`·`request_user_input_async` 또는 자연어를 사용한다. 필수 질문은 pending 상태를 저장하고 실제 답변·결정 기록 전 다음 단계로 넘어가지 않는다. async 반환은 답변이 아니며 본문·선택지를 표시한다.
@@ -42,13 +42,13 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 
 도구 이름이 다르다는 이유로 게이트를 건너뛰지 않는다. 확인·검증 단계는 하네스와 무관하게 유지한다.
 
-**Codex config 기록 규칙 (이 스킬 전체에 우선)**: 소비 프로젝트 `.claude/config.json`의 최초 생성과 이후 모든 값 변경은 설치된 GX 플러그인 루트의 `scripts/codex-project-config.py`만 사용한다. 이 SKILL.md 기준 `references/config.template.json`의 **실제 설치 절대경로**, 소비 프로젝트 루트 절대경로, 이번 단계에서 사용자가 확정한 필드만 담은 임시 UTF-8 JSON 파일을 준비해 `python "<GX_PLUGIN_ROOT>/scripts/codex-project-config.py" --cwd "<PROJECT_ROOT>" --template "<INSTALLED_TEMPLATE>" --updates "<UPDATES_JSON>"`을 실행한다 (Linux는 `python3`). 기존 config를 전체 객체로 재구성하거나 `Write`/`Edit`로 덮어쓰지 않는다. updates는 중첩 JSON 객체로 쓰고 미확정 필드를 넣지 않는다. 예: VCS만 확정되면 `{"vcs":"git"}`, 프로젝트 타입의 build/test만 확정되면 `{"projectTypes":{"node":{"build":"npm run build","test":"npm test"}}}`. helper는 기존 객체의 **알 수 없는 필드까지 보존**하도록 재귀 병합한다. 각 호출 후 `.claude/config.json`을 다시 읽어 JSON 파싱과 확정 필드·기존 사용자 값 보존을 확인한다. helper 부재·비정상 종료·파싱 실패·기존 값 소실이면 setup을 중단하고 완료를 표시하지 않는다. 임시 updates 파일은 소비 프로젝트 밖에 만들고 사용 후 제거한다. Claude Code는 아래 기존 Read/Write/Edit 절차를 유지한다.
+**config 기록 규칙 (이 스킬 전체에 우선, 하네스 공통)**: 소비 프로젝트 `.claude/config.json`의 최초 생성과 이후 모든 값 변경은 설치된 GX 플러그인 루트의 `scripts/codex-project-config.py`만 사용한다. 이번 단계에서 사용자가 확정한 필드만 담은 UTF-8 JSON을 표준 입력으로 넘겨 `python "<GX_PLUGIN_ROOT>/scripts/codex-project-config.py" --cwd "<PROJECT_ROOT>" --template "<INSTALLED_TEMPLATE>" --updates -`를 실행한다 (Linux는 `python3`, PowerShell은 공통 실행 규약의 UTF-8 파이프 설정을 먼저 적용). `<INSTALLED_TEMPLATE>`은 이 SKILL.md 기준 `references/config.template.json`의 **실제 설치 절대경로**이며, config가 없을 때만 쓰인다. 기존 config를 전체 객체로 재구성하거나 `Write`/`Edit`로 덮어쓰지 않는다. updates는 중첩 JSON 객체로 쓰고 미확정 필드를 넣지 않는다. 예: VCS만 확정되면 `{"vcs":"git"}`, 프로젝트 타입의 build/test만 확정되면 `{"projectTypes":{"node":{"build":"npm run build","test":"npm test"}}}`. helper는 객체를 재귀 병합해 **알 수 없는 필드까지 보존**한다. 배열과 그 밖의 값은 통째로 바뀌므로 배열은 현재 값을 읽어 남길 항목까지 넣은 전체를 보낸다. 기존 객체를 객체가 아닌 값으로 바꾸는 갱신은 helper가 거부한다. 각 호출 후 `.claude/config.json`을 다시 읽어 JSON 파싱과 확정 필드·기존 사용자 값 보존을 확인한다. helper 부재·비정상 종료·파싱 실패·기존 값 소실이면 setup을 중단하고 완료를 표시하지 않는다.
 
 ## 실행 절차
 
 ### 설정 진단만 (`--inspect` 또는 "설정 진단만")
 
-이 요청일 때만 `Read("references/inspect.md")`로 진단하고 종료한다. 초기 설정으로 진행하지 않으며 config·`.gitignore`·승인 기록 작성과 설치·네트워크·빌드·테스트 실행을 금지한다. 일반 설정은 아래 절차를 따른다.
+이 요청일 때만 `Read("references/inspect.md")`로 진단하고 종료한다. 설정 절차로 진행하지 않으며 config·`.gitignore`·승인 기록 작성과 설치·네트워크·빌드·테스트 실행을 금지한다. 일반 설정은 아래 절차를 따른다.
 
 아래 단계를 **순서대로** 실행한다. 각 단계 완료 시 `{항목} : 완료 ✅` 형식으로 출력한다.
 
@@ -59,10 +59,10 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 생성 전에 config 존재 여부를 대화의 `CONFIG_SOURCE`에 `existing` 또는 `template`로 기록한다. 이 값은 이번 실행에서만 유지하며 config에 새 필드로 쓰지 않는다. 이번에 템플릿에서 복사한 타입은 사용자가 검증한 기존 등록이 아니다. 0.5단계에 이 출처를 전달한다.
 
 0. **config.json 생성·검증** (다른 단계보다 먼저): 기존 소비 프로젝트 `.claude/config.json`이 있으면 읽고 JSON으로 파싱한다. 오류가 있으면 파일 경로와 오류를 보고하고 setup을 중단한다. 기존 설정은 자동 덮어쓰지 않는다.
-   - **없으면**: 이 SKILL.md 위치 기준 `Read("references/config.template.json")`로 번들 템플릿을 UTF-8로 읽고 JSON으로 파싱한다. 로드나 파싱이 실패하면 실패 파일 경로를 보고하고 setup을 중단한다. Codex에서는 위 helper에 빈 updates 객체 `{}`를 전달해 템플릿에서 생성한다. Claude Code에서는 정상 템플릿을 소비 프로젝트 `.claude/config.json`에 기록한다. 이후 **다시 읽어 JSON으로 파싱한다**. 재검증에 성공했을 때만 `config.json 생성 : 완료 ✅`를 출력하고 아래 1로 진행한다. 쓰기/재읽기 실패면 완료를 표시하지 않고 중단한다.
+   - **없으면**: 이 SKILL.md 위치 기준 `Read("references/config.template.json")`로 번들 템플릿을 UTF-8로 읽고 JSON으로 파싱한다. 로드나 파싱이 실패하면 실패 파일 경로를 보고하고 setup을 중단한다. 위 helper에 그 템플릿의 설치 절대경로를 `--template`으로, 빈 updates `{}`를 표준 입력으로 넘겨 템플릿에서 생성한다. 이후 **다시 읽어 JSON으로 파싱한다**. 재검증에 성공했을 때만 `config.json 생성 : 완료 ✅`를 출력하고 아래 1로 진행한다. 쓰기/재읽기 실패면 완료를 표시하지 않고 중단한다.
    - **있으면**: 기존 JSON 파싱 성공 후 아래 1로 진행한다.
 1. `.claude/config.json`의 `"vcs"` 필드를 확인한다. 값이 이미 설정되어 있으면 (`"git"` 또는 `"svn"`) → `VCS_TYPE`에 그 값을 대입하고 실제 VCS와 일치하는지 확인한다. 다르면 사용자 판단을 기다리고 자동 덮어쓰지 않는다. 일치하면 갱신 없이 `VCS 감지 : 완료 ✅ ({값}, 기존 설정 유지)` 출력 후 0.5단계로 진행.
-2. 값이 비어있으면 → `git rev-parse --is-inside-work-tree 2>/dev/null`로 Git 저장소인지 확인한다.
+2. 값이 비어 있거나 키가 없으면(다른 스킬이 필요한 값만 저장한 config) → `git rev-parse --is-inside-work-tree 2>/dev/null`로 Git 저장소인지 확인한다.
 3. 결과에 따라 분기:
    - **성공** → `VCS_TYPE = "git"`
    - **실패** →
@@ -83,7 +83,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
      - "Git" 선택 → `git init` 실행 후 `VCS_TYPE = "git"`
      - "SVN" 선택 → `VCS_TYPE = "svn"`
      - "없음" 선택 → "VCS 없이는 커밋/PR 기능을 사용할 수 없습니다." 안내 후 `VCS_TYPE = ""`
-4. `.claude/config.json`의 `"vcs"` 필드를 `VCS_TYPE` 값으로 갱신한다. Codex에서는 위 helper의 updates `{"vcs":"{VCS_TYPE}"}`만 사용한다. Claude Code는 기존 Edit를 사용한다.
+4. 위 helper에 `{"vcs":"{VCS_TYPE}"}`를 넘겨 `"vcs"` 필드를 갱신한다.
 5. `VCS 감지 : 완료 ✅ ({VCS_TYPE})` 출력.
 
 이후 단계는 `VCS_TYPE`에 따라 분기한다.
@@ -150,7 +150,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 
    ```
    ⚠️ SVN CLI가 설치되어 있지 않습니다.
-   gx-tdd의 리뷰·검증 단계에서 svn diff가 필요합니다.
+   gx-tdd의 변경 확인과 gx-verify의 검증 지문 계산에 svn CLI가 필요합니다.
 
    {OS별 안내}
 
@@ -189,7 +189,7 @@ VCS_TYPE이 git이고 gh 실행이 확인됐으면 `Read("references/authenticat
 
 ### 3.5단계: .dev 공유 확인 (git)
 
-git 저장소면 `Read("../gx-work/references/dev-ignore-check.md")`의 `.dev` 공유 확인을 수행한다. 작업 계획(`.dev/plan.md`)과 파이프라인 산출물이 팀에 공유되려면 `.dev/`가 git에서 무시되지 않아야 한다. 처음 설정할 때 한 번 잡아 두면 이후 gx-context·gx-tdd가 같은 질문을 반복하지 않는다. svn이면 건너뛴다.
+git 저장소면 `.dev` 공유 확인(`Read("../gx-work/references/dev-ignore-check.md")`)을 수행한다. 먼저 프로젝트 루트에서 `git check-ignore -q .dev/gx-ignore-probe`만 실행해 종료 코드가 `1`이면 공유되므로 `.dev 공유 : 완료 ✅`를 출력하고 그 문서를 읽지 않는다. `0`(무시됨)이거나 판정할 수 없을 때만 문서 절차를 따른다. 작업 계획(`.dev/plan.md`)과 작업 기록이 팀에 공유되려면 `.dev/`가 git에서 무시되지 않아야 한다. svn이면 건너뛴다.
 
 ### 3.6단계: 기본 베이스 브랜치 (git)
 
@@ -201,7 +201,7 @@ svn이면 `Google Chat 연동 : 건너뜀 (SVN — PR 기반 알림 미지원)`�
 
 ### 5단계: 기본 종료점 (안내만)
 
-`workflowDefaults.stopAt`에 `verify`·`commit`·`pr` 중 하나를 넣으면, 사용자가 따로 말하지 않았을 때 gx-tdd가 거기까지 진행한다. 비워 두면 검증과 보고까지만 한다. `workflowDefaults`의 `mode`·`modelProfile`·`executionMethod`와 최상위 `modelProfile`은 더 쓰지 않는다(표준/에코 선택은 없앴다). 이미 저장된 값은 지우지 않는다.
+`workflowDefaults.stopAt`에 `verify`·`commit`·`pr` 중 하나를 넣으면, 사용자가 따로 말하지 않았을 때 gx-tdd가 거기까지 진행한다. 비워 두면 검증과 보고까지만 한다.
 
 ### 완료: 퀵스타트
 
@@ -215,7 +215,7 @@ svn이면 `Google Chat 연동 : 건너뜀 (SVN — PR 기반 알림 미지원)`�
 config workflowDefaults.stopAt이 있으면 따로 말하지 않아도 거기까지 진행합니다.
 
 💡 화면 설계서가 있다면:
-requirements/ 폴더에 넣고 /gx-context {도메인} --from requirements/ 로 등록
+requirements/ 폴더에 넣고 /gx-context {도메인} --from requirements/{파일} 로 파일마다 등록
 ```
 
 **svn인 경우:**

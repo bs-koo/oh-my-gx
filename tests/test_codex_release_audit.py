@@ -100,13 +100,18 @@ class RemovedDevPipelineGuidanceTests(unittest.TestCase):
         def description(name):
             return between(text(ROOT / "agents" / f"{name}.md"), "description: |", "<example>")
 
-        qa_manager = description("qa-manager")
-        self.assertIn("oh-my-gx:gx-tdd", qa_manager)
-        self.assertNotIn("gx-cross-review", qa_manager)
-        self.assertIn("oh-my-gx:gx-tdd", description("researcher"))
-        coder = description("coder")
-        self.assertIn("레거시", coder)
-        self.assertIn("호출하지 않는다", coder)
+        for name in ("red-writer", "implementer", "reviewer", "researcher"):
+            with self.subTest(role=name):
+                self.assertIn("oh-my-gx:gx-tdd", description(name))
+                self.assertNotIn("gx-cross-review", description(name))
+        for name in ("architect", "security-auditor"):
+            with self.subTest(role=name):
+                self.assertIn("oh-my-gx:gx-lens", description(name))
+        # v4.1.0에서 어떤 스킬도 부르지 않던 역할과 단독 RGR 전용 역할을 삭제했다.
+        for name in ("coder", "qa-manager", "hacker", "simplifier", "product-owner",
+                     "test-architect", "green-coder", "refactor-coder"):
+            with self.subTest(removed=name):
+                self.assertFalse((ROOT / "agents" / f"{name}.md").exists())
 
 
 class UserDocumentBehaviourTests(unittest.TestCase):

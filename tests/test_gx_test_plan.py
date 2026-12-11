@@ -1,4 +1,4 @@
-"""Behavior checks for affected selection and same-run verification evidence."""
+"""Behavior checks for affected test selection and project detection."""
 import json
 import importlib.util
 import os
@@ -11,100 +11,6 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'scripts/gx-test-plan.py'
-
-
-class TaskFocusedCommandTests(unittest.TestCase):
-    """Inner-loop selection uses file fixtures only, without Git or test execution."""
-
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix='gx focused ')
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.settings = {'detect': ['package.json'], 'test': 'npm test'}
-        self.config = self.root / '.claude/config.json'
-        self.config.parent.mkdir()
-        (self.root / 'web/tests').mkdir(parents=True)
-        self.test = "tests/login's case.test.js"
-        (self.root / 'web' / self.test).write_text('test fixture', encoding='utf-8')
-        self.paths = self.root / 'tests.json'
-        self.paths.write_text(json.dumps(['web/' + self.test]), encoding='utf-8')
-
-    def invoke(self, script='vitest', project='node:web', config_path=None):
-        (self.root / 'web/package.json').write_text(json.dumps({'scripts': {'test': script}}), encoding='utf-8')
-        self.config.write_text(json.dumps({'projectTypes': {'node': self.settings}}), encoding='utf-8')
-        command = [sys.executable, str(HELPER), 'focused', '--cwd', str(self.root),
-                   '--project', project, '--tests-file', str(self.paths)]
-        if config_path:
-            command += ['--config', str(config_path)]
-        return subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace')
-
-    def test_explicit_template_wins_and_preserves_shell_quoted_current_files(self):
-        import shlex
-        self.settings['focusedTest'] = 'custom-test {files}'
-        result = self.invoke('arbitrary wrapper')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        value = json.loads(result.stdout)
-        self.assertEqual(shlex.split(value['command']), ['custom-test', self.test])
-        self.assertEqual((value['cwd'], value['scope']), ('web', [self.test]))
-
-    def test_exact_known_node_scripts_choose_file_execution_without_all_suite_fallback(self):
-        import shlex
-        for script, flags in [('vitest', ['--run']), ('vitest run', []),
-                              ('jest', ['--runInBand', '--runTestsByPath']), ('node --test', [])]:
-            with self.subTest(script=script):
-                result = self.invoke(script)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                value = json.loads(result.stdout)
-                self.assertEqual(shlex.split(value['command']), ['npm', 'test', '--', *flags, self.test])
-                self.assertTrue(value['supported'])
-                self.assertEqual(value['scope'], [self.test])
-
-    def test_custom_runner_reports_explicit_configuration_instead_of_running_everything(self):
-        for script in ('vitest --watch', 'custom-test', 'jest && echo done'):
-            with self.subTest(script=script):
-                result = self.invoke(script)
-                self.assertEqual(result.returncode, 2, result.stderr)
-                value = json.loads(result.stdout)
-                self.assertFalse(value['supported'])
-                self.assertEqual(value['requires'], 'focusedTest')
-                self.assertNotIn('command', value)
-
-    def test_invalid_project_empty_missing_or_cross_project_paths_are_blocked(self):
-        for paths in ([], ['web/tests/missing.test.js'], ['../outside.test.js'],
-                      ['/outside.test.js'], ['C:/outside.test.js'], ['other/test.test.js']):
-            with self.subTest(paths=paths):
-                self.paths.write_text(json.dumps(paths), encoding='utf-8')
-                result = self.invoke()
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.paths.write_text(json.dumps(['web/' + self.test]), encoding='utf-8')
-        self.assertEqual(self.invoke(project='node:missing').returncode, 1)
-
-    def test_exact_pytest_command_and_config_override_need_no_git_repository(self):
-        import shlex
-        (self.root / 'web/pytest.ini').write_text('[pytest]', encoding='utf-8')
-        python_test = self.root / 'web/tests/test_limit.py'
-        python_test.write_text('def test_limit(): pass', encoding='utf-8')
-        self.paths.write_text('["web/tests/test_limit.py"]', encoding='utf-8')
-        override = self.root / 'override.json'
-        for base in ('pytest', 'python -m pytest', 'python3 -m pytest'):
-            with self.subTest(base=base):
-                override.write_text(json.dumps({'projectTypes': {'python': {
-                    'detect': ['pytest.ini'], 'test': base}}}), encoding='utf-8')
-                result = self.invoke(project='python:web', config_path=override)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(shlex.split(json.loads(result.stdout)['command']),
-                                 [*shlex.split(base), 'tests/test_limit.py'])
-        self.assertFalse((self.root / '.git').exists())
-
-    def test_explicit_gradle_template_keeps_kotlin_task_scope(self):
-        import shlex
-        self.settings['focusedTest'] = './gradlew test --tests {pattern}'
-        (self.root / 'web/tests/LimitTest.kt').write_text('class LimitTest', encoding='utf-8')
-        self.paths.write_text('["web/tests/LimitTest.kt"]', encoding='utf-8')
-        result = self.invoke()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(shlex.split(json.loads(result.stdout)['command']),
-                         ['./gradlew', 'test', '--tests', 'LimitTest'])
 
 
 class TestExecutionContractTests(unittest.TestCase):
@@ -247,24 +153,6 @@ class SelectionEdgeTests(unittest.TestCase):
             }, ['src/Limit.kt'])
         self.assertEqual(scope, ['LimitTest.kt'])
         self.assertIn('--tests LimitTest', command)
-
-    def test_commit_with_identical_tree_preserves_execution_identity(self):
-        config = self.root / 'config.json'
-        config.write_text('{}', encoding='utf-8')
-        entry = {'id': 'test-1', 'project': 'node:.', 'type': 'node', 'cwd': '.',
-                 'kind': 'test', 'command': 'node --test a.test.js', 'scope': ['a.test.js']}
-        value = {'root': str(self.root), 'fingerprint': '1234567:abcdef123456',
-                 'configPath': str(config), 'configHash': self.module.digest({}),
-                 'runId': 'run-1', 'entries': [entry]}
-        with mock.patch.object(self.module, 'fingerprint', return_value='7654321:abcdef123456'):
-            identity, _ = self.module.identity(self.root, value, 'test-1')
-        self.assertEqual(identity['fingerprint'], 'abcdef123456')
-
-    def test_changed_tree_invalidates_execution_identity(self):
-        with mock.patch.object(self.module, 'fingerprint', return_value='1234567:000000000000'):
-            with self.assertRaises(ValueError):
-                self.module.identity(self.root, {'root': str(self.root),
-                    'fingerprint': '1234567:abcdef123456'}, 'test-1')
 
     def test_explicit_independent_unaffected_project_is_not_executed(self):
         command, scope, reason = self.select({'test': 'run-all',
@@ -438,53 +326,6 @@ class TestPlanTests(unittest.TestCase):
                          './gradlew test --rerun-tasks')
         self.assertEqual(next(e for e in entries if e['cwd'] == 'web')['command'], 'npm test')
 
-    def proof(self, plan, exit_code=0, tests=3, failures=0):
-        path = self.write('.dev/plan.json', json.dumps(plan))
-        log = self.write('.dev/test.log', '3 passed\n')
-        proof = self.root / '.dev/proof.json'
-        entry = self.entries_for_tests(plan)[0]
-        result = self.invoke('record', '--plan', str(path), '--entry', entry['id'],
-                             '--proof', str(proof), '--log', str(log), '--exit-code', str(exit_code),
-                             '--tests', str(tests), '--failures', str(failures))
-        return path, proof, entry, result
-
-    def reuse(self, path, proof, entry):
-        return self.invoke('reuse', '--plan', str(path), '--entry', entry['id'], '--proof', str(proof))
-
-    def test_successful_same_run_evidence_reuses_and_code_changes_invalidate(self):
-        path, proof, entry, recorded = self.proof(self.plan(['web/src/login.js']))
-        self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        self.assertEqual(self.reuse(path, proof, entry).returncode, 0)
-        self.write('web/src/login.js', 'changed')
-        self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-
-    def test_run_command_scope_config_and_log_changes_invalidate(self):
-        plan = self.plan(['web/src/login.js'])
-        path, proof, entry, _ = self.proof(plan)
-        for field, value in [('runId', 'other'), ('configHash', 'other')]:
-            with self.subTest(field=field):
-                changed = dict(plan, **{field: value})
-                path.write_text(json.dumps(changed), encoding='utf-8')
-                self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-        path.write_text(json.dumps(plan), encoding='utf-8')
-        for field, value in [('command', 'npm test -- other'), ('scope', ['other'])]:
-            with self.subTest(field=field):
-                changed = json.loads(json.dumps(plan))
-                next(e for e in changed['entries'] if e['id'] == entry['id'])[field] = value
-                path.write_text(json.dumps(changed), encoding='utf-8')
-                self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-        path.write_text(json.dumps(plan), encoding='utf-8')
-        self.write('.dev/test.log', 'modified')
-        self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-
-    def test_failure_zero_tests_and_missing_count_cannot_produce_reusable_proof(self):
-        for exit_code, tests, failures in [(1, 3, 0), (0, 0, 0), (0, 3, 1), (0, -1, 0)]:
-            with self.subTest(exit_code=exit_code, tests=tests, failures=failures):
-                path, proof, entry, result = self.proof(self.plan(['web/src/login.js']),
-                                                      exit_code, tests, failures)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-
     def test_unowned_change_and_missing_project_detection_fail_closed(self):
         tests = self.entries_for_tests(self.plan(['shared/auth.js']))
         self.assertTrue(all(e['scope'] == ['*'] for e in tests))
@@ -499,137 +340,15 @@ class TestPlanTests(unittest.TestCase):
         after = self.plan(['web/src/login.js', 'context/auth/status.md'])
         self.assertNotIn('context/auth/status.md', after['changed'])
         self.assertEqual([e['scope'] for e in self.entries_for_tests(after)], [['tests/login.test.js']])
-        # Same entry (command and scope) but a new tree: the proof is rerun with the same focused scope.
+        # Same entry (command and scope) but a new tree fingerprint.
         self.assertEqual([e['id'] for e in before['entries']], [e['id'] for e in after['entries']])
         self.assertNotEqual(before['fingerprint'].split(':')[1], after['fingerprint'].split(':')[1])
-
-    def record(self, plan, *extra, exit_code=0, tests=3, failures=0):
-        path = self.write('.dev/plan.json', json.dumps(plan))
-        log = self.write('.dev/test.log', '3 passed\n')
-        proof = self.root / '.dev/proof.json'
-        entry = self.entries_for_tests(plan)[0]
-        result = self.invoke('record', '--plan', str(path), '--entry', entry['id'], '--proof', str(proof),
-                             '--log', str(log), '--exit-code', str(exit_code), '--tests', str(tests),
-                             '--failures', str(failures), *extra)
-        return path, proof, entry, result
-
-    def test_only_baseline_known_failures_can_produce_reusable_proof(self):
-        known = self.write('.dev/known.json', '["LoginTest.locked"]')
-        listed = self.write('.dev/failed.json', '["LoginTest.locked"]')
-        unlisted = self.write('.dev/new.json', '["LoginTest.reset"]')
-        plan = self.plan(['web/src/login.js'])
-        # The failing baseline is not evidence, but its executed count is kept for later comparison.
-        *_, baseline = self.record(plan, '--baseline', exit_code=1, failures=1)
-        self.assertNotEqual(baseline.returncode, 0)
-        path, proof, entry, result = self.record(plan, '--failed-file', str(listed),
-                                                 '--known-failures-file', str(known), exit_code=1, failures=1)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(proof.read_text(encoding='utf-8'))['knownFailures'], ['LoginTest.locked'])
-        reuse = self.invoke('reuse', '--plan', str(path), '--entry', entry['id'], '--proof', str(proof),
-                            '--known-failures-file', str(known))
-        self.assertEqual(reuse.returncode, 0, reuse.stderr)
-        self.assertEqual(json.loads(reuse.stdout)['knownFailures'], ['LoginTest.locked'])
-        self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-        for failed, failures in ((unlisted, 1), (listed, 2), (None, 1)):
-            with self.subTest(failed=failed, failures=failures):
-                extra = ('--failed-file', str(failed)) if failed else ()
-                *_, result = self.record(plan, *extra, '--known-failures-file', str(known),
-                                         exit_code=1, failures=failures)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(json.loads(proof.read_text(encoding='utf-8'))['passed'])
-
-    def test_known_failures_need_a_baseline_count_that_this_run_reaches(self):
-        """H2: a runner that stops at the first (known) failure must not pass with later tests skipped."""
-        known = self.write('.dev/known.json', '["LoginTest.locked"]')
-        listed = self.write('.dev/failed.json', '["LoginTest.locked"]')
-        plan = self.plan(['web/src/login.js'])
-        accept = ('--failed-file', str(listed), '--known-failures-file', str(known))
-        _, proof, _, result = self.record(plan, *accept, exit_code=1, failures=1)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('실행 수를 대조할 기준이 없음', result.stderr)
-        self.assertFalse(json.loads(proof.read_text(encoding='utf-8'))['passed'])
-        *_, baseline = self.record(plan, '--baseline', exit_code=1, tests=5, failures=1)
-        self.assertNotEqual(baseline.returncode, 0)
-        counts = json.loads((proof.parent / 'baseline-tests.json').read_text(encoding='utf-8'))
-        self.assertEqual(counts, [{'project': 'node:web', 'scope': ['tests/login.test.js'], 'tests': 5}])
-        *_, fewer = self.record(plan, *accept, exit_code=1, tests=4, failures=1)
-        self.assertNotEqual(fewer.returncode, 0)
-        self.assertIn('fewer than the baseline 5', fewer.stderr)
-        self.assertFalse(json.loads(proof.read_text(encoding='utf-8'))['passed'])
-        *_, reached = self.record(plan, *accept, exit_code=1, tests=5, failures=1)
-        self.assertEqual(reached.returncode, 0, reached.stderr)
-        # Runs without known failures and build entries never depend on the baseline count.
-        *_, clean = self.record(plan, exit_code=0, tests=1)
-        self.assertEqual(clean.returncode, 0, clean.stderr)
-
-    def test_full_run_is_compared_with_a_baseline_of_any_scope_in_the_same_project(self):
-        entry = {'project': 'node:web', 'scope': ['*']}
-        counts = self.write('.dev/evidence/baseline-tests.json', json.dumps([
-            {'project': 'node:web', 'scope': ['tests/login.test.js'], 'tests': 3},
-            {'project': 'node:api', 'scope': ['*'], 'tests': 90}]))
-        spec = importlib.util.spec_from_file_location('test_plan_counts', HELPER)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        self.assertEqual(module.baseline_tests(counts, entry), 3)
-        self.assertEqual(module.baseline_tests(counts, {'project': 'node:web',
-                         'scope': ['tests/login.test.js', 'tests/new.test.js']}), 3)
-        self.assertIsNone(module.baseline_tests(counts, {'project': 'node:web', 'scope': ['tests/new.test.js']}))
-        self.assertIsNone(module.baseline_tests(counts, {'project': 'node:other', 'scope': ['*']}))
-
-    def override(self, command='./run-all-tests.sh', *scope):
-        result = self.invoke('override', '--run-id', 'run-1', '--command', command,
-                             *(('--scope', *scope) if scope else ()))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)
-
-    def test_override_command_records_reusable_proof_bound_to_run_tree_and_scope(self):
-        """M2: a user-chosen test-plan-override leaves proof that commit can reuse, not a rerun or prose."""
-        # Detection fails, which is why the user chose an override; the broken config is not its identity.
-        self.write('.claude/config.json', '{"projectTypes": ')
-        plan = self.override()
-        [entry] = plan['entries']
-        self.assertEqual((plan['source'], entry['type'], entry['cwd'], entry['scope']),
-                         ('test-plan-override', 'test-plan-override', '.', ['*']))
-        path, proof, _, recorded = self.record(plan)
-        self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        again = self.write('.dev/again.json', json.dumps(self.override()))
-        self.assertEqual(self.reuse(again, proof, entry).returncode, 0)
-        for changed in (self.override('./other-tests.sh'), self.override('./run-all-tests.sh', 'web/tests/login.test.js')):
-            with self.subTest(entry=changed['entries'][0]['command'], scope=changed['entries'][0]['scope']):
-                self.assertNotEqual(changed['entries'][0]['id'], entry['id'])
-        other_run = dict(plan, runId='run-2')
-        path.write_text(json.dumps(other_run), encoding='utf-8')
-        self.assertNotEqual(self.reuse(path, proof, entry).returncode, 0)
-        self.write('web/src/login.js', 'changed')
-        self.assertNotEqual(self.reuse(again, proof, entry).returncode, 0)
-        *_, zero = self.record(self.override(), tests=0)
-        self.assertNotEqual(zero.returncode, 0)
-        self.assertFalse(json.loads(proof.read_text(encoding='utf-8'))['passed'])
-
-    def test_override_scope_is_star_or_repository_relative_tests(self):
-        self.assertEqual(self.override('run', 'web/tests/b.test.js', 'web/tests/a.test.js')['entries'][0]['scope'],
-                         ['web/tests/a.test.js', 'web/tests/b.test.js'])
-        for scope in (('*', 'web/tests/a.test.js'), ('../outside.test.js',)):
-            with self.subTest(scope=scope):
-                result = self.invoke('override', '--run-id', 'run-1', '--command', 'run', '--scope', *scope)
-                self.assertNotEqual(result.returncode, 0)
-        self.assertNotEqual(self.invoke('override', '--run-id', 'run-1', '--command', ' ').returncode, 0)
 
     def test_context_code_files_still_select_tests(self):
         """L9: only gx-context Markdown is a selection-free document; code under context/ is a change."""
         plan = self.plan(['web/src/login.js', 'context/auth/status.md', 'context/tools/sync.js'])
         self.assertEqual(plan['changed'], ['context/tools/sync.js', 'web/src/login.js'])
         self.assertEqual([e['scope'] for e in self.entries_for_tests(plan)], [['*']])
-
-    def test_duration_is_recorded_for_passed_and_failed_runs(self):
-        plan = self.plan(['web/src/login.js'])
-        _, proof, _, result = self.record(plan, '--duration-seconds', '252.5')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(proof.read_text(encoding='utf-8'))['durationSeconds'], 252.5)
-        _, proof, _, result = self.record(plan, '--duration-seconds', '600', exit_code=1)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(json.loads(proof.read_text(encoding='utf-8')),
-                         {'passed': False, 'durationSeconds': 600.0})
 
 
 class PathDetectTests(unittest.TestCase):
@@ -692,28 +411,15 @@ class PathDetectTests(unittest.TestCase):
                      'test': 'cd frontend && pnpm test && pnpm lint',
                      'focusedTest': 'cd frontend && pnpm vitest run {files}'}}
 
-    def focused(self, project, tests, types):
-        self.write('.claude/config.json', json.dumps({'projectTypes': types}))
-        self.write('tests.json', json.dumps(tests))
-        args = type('Args', (), {'cwd': self.root, 'config': None, 'project': project,
-                                 'tests_file': self.root / 'tests.json'})()
-        return self.module.focused(args)
-
     def kreb_fixture(self):
         self.write('backend/build.gradle.kts')
         self.write('backend/src/test/kotlin/LoginTest.kt', 'class LoginTest')
         self.write('frontend/package.json', '{"scripts":{"test":"vitest run"}}')
         self.write('frontend/src/cart.test.ts', 'test("cart", () => {})')
 
-    def test_kreb_config_is_detected_and_focused_without_its_same_directory_cd(self):
-        import shlex
+    def test_kreb_config_is_detected_in_each_marker_directory(self):
         self.kreb_fixture()
         self.assertEqual(self.projects(self.KREB), [('java-spring', 'backend'), ('node', 'frontend')])
-        web = self.focused('node:frontend', ['frontend/src/cart.test.ts'], self.KREB)
-        self.assertEqual(web['cwd'], 'frontend')
-        self.assertEqual(shlex.split(web['command']), ['pnpm', 'vitest', 'run', 'src/cart.test.ts'])
-        api = self.focused('java-spring:backend', ['backend/src/test/kotlin/LoginTest.kt'], self.KREB)
-        self.assertEqual((api['cwd'], api['command']), ('backend', './gradlew test --tests LoginTest'))
 
     def test_kreb_plan_runs_stripped_commands_in_each_project_directory(self):
         self.kreb_fixture()

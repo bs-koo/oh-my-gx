@@ -28,7 +28,7 @@
 ### 영어 스타일 개선 (P3)
 | 코드 | 감지 키워드 |
 |------|-------------|
-| E16 | curly quotes ("\u2026") → straight quotes ("...") |
+| E16 | curly quotes (“…”) → straight quotes ("...") |
 | E17 | Title Case 제목 → Sentence case |
 
 ---

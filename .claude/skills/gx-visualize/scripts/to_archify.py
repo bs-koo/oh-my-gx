@@ -46,8 +46,8 @@ MAX_SOURCES = 3
 # renderers/shared/text-fit.mjs:23-26,42-44) 9px에서 `sublabelMinimum`(6px)까지만
 # 줄어든다 — `minimumNodeTextWidth = textUnits(text) * 6 * widthFactor(0.6)`가
 # `width - 8`(availableNodeTextWidth)을 넘으면 그 아래로는 줄지 않고 검증이 실패한다.
-# 실측 사례(2026-09-18): `GET /adm/v1/reb/versions/{targetGrcodeCd}/download/by-
-# building-pk`처럼 긴 API 경로가 이 하한을 넘는다. 그래서 폭은 label 조건과 sublabel
+# `GET /api/v1/orders/{orderId}/items/{itemId}/attachments/download`처럼
+# 긴 API 경로가 이 하한을 넘는다. 그래서 폭은 label 조건과 sublabel
 # 조건의 최댓값이어야 한다.
 _DEFAULT_COMPONENT_WIDTH = 120
 _DEFAULT_COMPONENT_HEIGHT = 60
@@ -58,9 +58,9 @@ _SUBLABEL_MIN_SCALE = 0.6
 
 # 그리드 칸 폭은 가장 넓은 컴포넌트 이상이어야 한다. 칸보다 넓은 박스는 옆 칸 쪽으로
 # 넘치고, 여러 연결선이 한 대상으로 모이는 세로 구간의 관계 라벨이 그 박스와 겹친다
-# (layout/constraint). 2026-09-28 실측: 엔드포인트 3개 중 가운데가 [신규] 접두사로
-# 넓어지자 실패했고, 칸 폭을 가장 넓은 박스에 맞추자 통과했다 - 그전 공식(겹치지 않을
-# 만큼 8px, 이어서 열 간격 40px)은 이 경우를 막지 못했다(설계서 §5.8.3). 칸 폭이 박스
+# (layout/constraint). 엔드포인트 3개 중 가운데가 [신규] 접두사로 넓어지면 실패하고,
+# 칸 폭을 가장 넓은 박스에 맞추면 통과한다 - 고정 여백(8px)이나 열 간격(40px)만으로는
+# 이 경우를 막지 못한다. 칸 폭이 박스
 # 이상이면 옆 열과의 여백은 최소 gapX(90px)가 된다.
 _DEFAULT_LAYOUT = {"mode": "grid", "cols": 5, "gapX": 90, "gapY": 50, "cellW": 150, "cellH": 64}
 

@@ -1,5 +1,72 @@
 # Changelog
 
+## v4.1.0 (2026-12-11) — 커밋·훅 결함을 고치고, 리뷰를 반례 찾기로 바꾸고, 쓰지 않는 역할·스킬을 정리한다
+
+v4.0.0 전체 점검, 첫 실사용(서버·DB·화면을 함께 바꾼 개발 한 건), 스킬별 적대적 검토에서 확인한 결함과 낡은 설명을 반영했다.
+
+### 호환성 변경
+
+- 단독 스킬 gx-red·gx-green·gx-refactor와 어떤 스킬도 부르지 않던 역할 8개(coder, qa-manager, hacker, simplifier, product-owner, test-architect, green-coder, refactor-coder)를 삭제했다. 실패 테스트부터 구현하는 흐름은 gx-tdd가 맡는다. 남은 역할 9개(architect, design-critic, humanizer-fidelity, humanizer-naturalness, implementer, red-writer, researcher, reviewer, security-auditor)는 모두 opus로 돈다. 역할 설명의 예시도 지워 세션마다 노출되는 역할 설명이 약 7천 자에서 3천 자대로 줄었다.
+- `scripts/gx-work.py`에서 테스트만 부르던 하위 명령(`validate-plan`, `handoff`, `validate-handoff`, `reissue`)과 옛 진입 질문·모드·프로파일 처리를 지웠다. route 출력에서 `skill`·`requires-user-decision`·`configured-model-profile`·`read-only`·`phase`를 뺐다. route의 `--stop-at`은 `verify`·`commit`·`pr`만 받고, 새 실행의 종료점은 요청 → `workflowDefaults.stopAt` → `verify` 순서다.
+- `setup-required`는 설정 파일이 손상됐을 때만 돌려주고 멈춘다. 설정 파일이 없거나 프로젝트 타입이 등록되지 않았으면 `implement`로 진행하고 `notices`·`setup-reason`으로 알린다.
+- gx-setup을 처음에 실행하지 않아도 된다. 필요한 설정은 쓰는 스킬이 그 시점에 채운다. 테스트·빌드 명령은 gx-verify가 프로젝트 `CLAUDE.md`·빌드 파일에서 찾아 검증을 시작하기 전에 `projectTypes`에 없는 값만 저장한다(저장이 검증 대상에 포함돼 다시 검증할 필요가 없다). PR 대상 브랜치는 merge-base로 가릴 수 없을 때만 묻고, "다음부터 기본값으로 저장"을 고르면 `conventions.baseBranch`에 저장한다. gh 로그인과 `.dev` 공유는 쓰는 시점에 확인한다. gx-setup은 설정을 한 번에 점검·변경하거나 Google Chat 알림을 연결할 때 쓴다.
+- 쓰지 않는 도구와 옵션을 지웠다: 테스트 계획 helper의 `focused`·`override`·`record`·`reuse`, Codex 모델 정책의 `--profile`·`--scope`·`--fix-round`(출력은 `tier` 하나, `warnings` 없음, `--pipeline`은 받기만 한다)와 `model-dispatches.jsonl` 기록 규약, `scripts/codex-run.py`, `scripts/gx-test-integrity.py`, gx-context의 개발 전후 문서 대조(`development.py`)와 요구사항 정리 인계 파일(`intake.py --output`, run-id).
+- 설정 템플릿에서 읽는 곳이 없는 `workflowDefaults.mode`·`executionMethod`, `contextLimits`, `buildArtifactPatterns`, `conventions.commitFormat`, `warningPattern`, `googleChat.declined`를 뺐다. 이미 저장된 값은 무시한다.
+- 위험 수용 토큰(`.dev/{slug}/verify-risk-accepted`)과 커밋 도우미의 `accept-risk` 액션을 없앴다. 모델이 토큰 파일을 직접 만들어 확인을 건너뛸 수 있었다. 검증 없이 커밋하라는 사용자 요청은 `commit` 액션의 `acceptRisk`로만 받고, Claude Code(`CLAUDECODE=1`)가 아니면 거부한다.
+- 커밋 전 훅이 gx-commit과 같은 판정을 쓰면서 지문 없이 `passed`만 적힌 옛 작업 기록도 다시 검증을 요구한다. 진행 중인 GX 작업이 있는 저장소의 detached HEAD 커밋은 확인 대신 막는다.
+
+### Fixed
+
+- 커밋 도우미가 같은 초·같은 크기로 고친 파일을 커밋에서 빠뜨리고, 그 뒤 `git status`에서도 그 수정이 보이지 않던 문제. 인덱스를 복사할 때 원래 시각을 유지한다(준비·복구·리뷰 diff).
+- 강제 푸시 차단이 짧은 옵션을 묶어 쓴 강제 푸시(`-fu`), 콜론 없는 `+` refspec, 뒤에 다른 명령이 붙은 강제 푸시를 통과시키고, 그 글자가 든 `grep`이나 PR 제목은 막던 문제. 실제로 실행되는 명령의 인자만 판정한다. "git commit" 글자가 든 일반 명령을 커밋으로 보던 오탐도 같은 방식으로 고쳤다. 파이프·heredoc으로 셸에 넘긴 스크립트와 `$(…)` 치환 안의 명령은 실행되는 명령으로 본다.
+- 훅과 검증 도우미가 state.md를 다르게 읽어(BOM, `status: completed`, 추적 중인 무시 파일) 결론이 갈리던 문제. Python이 있으면 훅이 도우미의 `check` 결과를 그대로 쓴다. `rtk` 접두어, `git -C`, Codex의 `git -c safe.directory=…`가 붙은 인덱스 커밋도 검증 결과를 쓴다.
+- 결정 기록 훅이 하위 폴더(`frontend/.dev` 등)에 `.dev`를 만들던 문제. 작업 사본 루트에 기록하고, 서브모듈 안이면 바깥 저장소 루트(세션 프로젝트가 그 서브모듈이면 서브모듈)에 기록한다. 기록하지 못하면(남은 질문 잠금 포함) 결정 원문을 stderr와 문맥으로 알린다.
+- `.dev`를 공유하는 프로젝트에서 `.dev/worktrees/<이름>` 워크트리가 주 체크아웃 커밋에 gitlink로 들어가던 문제. 시각화 출력(`/.dev/*/visual/`, `/.dev/architecture/`)도 `.dev` 공유 블록에서 뺀다.
+- 검증 중 테스트가 새 파일을 만들면 이유 없이 실패하던 `finish`가 새로 생기거나 바뀐 경로를 알려 준다. 임시 체크아웃에서 검증한 인덱스·HEAD 대상도 같다.
+- 커밋이 생긴 뒤 실패하면 빠져나갈 방법이 없던 문제. 도우미 오류에 커밋 SHA를 붙이고, `commit-mismatch`는 `unverifiedCommits`로 해당 커밋을 알려 사용자가 확인한 뒤 다시 검증하게 한다. 일부러 뺀 민감 파일은 커밋에 넣자고 권하지 않는다.
+- 버전을 올리지 않은 PR을 머지할 때마다 릴리스 워크플로가 "tag_name already exists"로 실패하던 문제. 원격 태그로 확인한다.
+- 플러그인 훅 명령의 경로를 따옴표로 감싸 공백이 든 경로에서도 실행된다.
+- Windows PowerShell 도구로 실행한 커밋·푸시가 훅을 거치지 않던 문제. matcher를 `Bash|PowerShell`로 넓히고 PowerShell 명령은 글자 기반으로 보수적으로 판정한다.
+- 같은 명령 안의 `git add … && git commit`을 add 전 인덱스로 판정하던 문제, 같은 명령 안의 브랜치 전환, `env`·`timeout`·`rtk` 같은 래퍼 뒤의 SVN 커밋, `git -c alias.…`·`eval "$(…)"`·따옴표·역슬래시로 쪼갠 명령이 보호를 우회하던 문제.
+- 커밋 메시지 안의 `$'…'`, `~/repo` 경로, `cd "$(git rev-parse --show-toplevel)"`, 문자열 안의 커밋·푸시 글자를 막던 오탐.
+- 보호 브랜치나 작업 브랜치와 같은 이름의 태그가 있으면 브랜치를 `heads/<이름>`으로 읽어 보호 브랜치 판정과 검증 게이트가 빠지고, 진행 중인 작업을 새 작업으로 보던 문제(훅·검증 도우미·작업 조율 도우미).
+- 확인 생략을 `allow`로 내 같은 명령에 묶인 다른 명령의 권한 확인까지 건너뛰던 문제. `allow`는 bypassPermissions에서만 내고, 병합 마무리 커밋 완화는 일반 권한 흐름에 맡긴다. Python이 없을 때의 판정은 대상을 확정하지 못하거나 강제 푸시 글자가 있으면 막는다.
+- gx-work: 진행 중 작업과 목표가 다른 개발 요청(`scope-review-required`)에서 같은 기능의 후속 요청이면 묻지 않고 이어가고, 다른 기능이면 합치지 않고 새 브랜치·워크트리를 안내한다(route `reason`). 다른 위치에만 진행 중 작업이 있으면 "이어서"로 새 작업을 시작하지 않고 그 위치를 안내한다. `pipeline` 줄이 빠진 작업 기록은 그 줄을 넣으면 이어간다고 알린다.
+- gx-tdd 리뷰 diff가 500줄을 넘으면 요약만 남아 리뷰어가 바뀐 줄을 볼 수 없던 문제. diff를 줄이지 않고 앞에 변경 요약을 붙이며, 실패하면 이전 출력을 지운다. SVN은 `svn status`·`svn diff`로 만든다.
+- 설정 helper가 기존 객체를 문자열 등으로 덮어 사용자 값을 지워도 성공으로 끝나던 문제. 그런 갱신은 거부한다.
+- gx-humanizer가 `.humanize/`를 .gitignore에 등록한다고 잘못 안내하던 문장과 E16 치트시트의 깨진 예시 문자.
+- 공개 저장소의 시각화 문서·스크립트 주석·테스트에 남아 있던 내부 프로젝트명과 실측값.
+
+### Added
+
+- gx-tdd 리뷰를 반례 찾기로 바꿨다. 고영향 변경에서 `oh-my-gx:reviewer`는 인수 기준·결정과 대조하고 이를 어기는 반례를 찾으며, Critical·`[동작결함]` 지적에는 재현 시나리오(전제 → 입력 → 기대 → 실제)를 붙인다. 시나리오가 있는 결함은 red-writer가 실패 테스트로 재현했을 때만 implementer가 고치고, 재현되지 않으면 "의심", 기대값 근거가 없으면 "미정 결정"으로 사용자에게 묻는다. 역할 수는 늘지 않고 절차는 `gx-tdd/references/review.md`에 있다.
+- 커밋 도우미에 `commit` 액션을 추가했다. 준비한 스테이징을 보호 브랜치·제외·검증 상태를 다시 확인한 뒤 한 번에 커밋하고 실제 커밋 트리를 대조한다. 검증 전인 병합 마무리 커밋은 커밋하지 않고 `merging: true`를 돌려준다.
+- 검증 대상 확인이 다시 검증해야 하는 이유를 알려 준다. 작업 트리 검증은 통과했지만 커밋에서 빠지는 파일이 있으면 `worktreeVerified`와 `notInTarget`으로 그 목록을 준다. 이 설명은 `commit` 결과와 `check --explain`에서만 계산해 커밋 전 훅을 느리게 하지 않는다.
+- 설정 helper(`scripts/codex-project-config.py`)가 표준 입력(`--updates -`)을 받고, `--template` 없이도 넘긴 값만으로 설정 파일을 만든다. `--missing-only`는 이미 있는 값을 두고 비어 있는 키(없음·null·빈 문자열)만 채운다.
+- gx-work: GX로 시작한 작업의 계획·TDD·디버깅·리뷰 대응·마무리는 GX 흐름으로 하고, 다른 플러그인의 같은 용도 스킬·에이전트는 사용자가 지정할 때만 쓴다. 정책 근거·자료 조사·기술 부채·구조 그림 요청은 요청 원문과 함께 각 스킬로 넘기고, 읽을 범위가 넓은 조사는 `oh-my-gx:researcher`에 맡긴다.
+- 스모크 S7(진행 중 작업에 다른 기능 요청을 합치지 않는지)을 추가했다. 스모크 판정기는 grep으로 거른 Node 테스트 출력(`# tests` 줄 없이 `# pass`·`# fail`만 남은 것)도 실행 결과로 읽는다. 실패를 본 실행과 범위가 다른 통과도, 실패했던 파일을 포함하거나 둘 중 하나가 전체 실행이고 실패한 테스트 이름이 정확히 한 번 통과하면 인정한다. 테스트 파일을 불러오지 못한 실패는 그 파일을 다시 포함한 통과로 해소한다. "승인받은 뒤 구현하겠습니다"처럼 답을 기다리는 문장도 승인 대기로 보고, S4는 스킬 호출 기록 대신 검증 지문으로 검증을 확인한다.
+- CI가 시각화·아키텍처 맵·설정 계약 테스트(21개 파일)도 돌린다.
+- 커밋 전 훅이 일반 명령에서 Python을 띄우지 않아 빨라졌다(4.0.0 대비 `ls`·`git status` 약 0.59초 → 0.33초, 기능 브랜치 커밋 1.7초 → 1.0초).
+
+### Changed
+
+- reviewer·red-writer·implementer 역할 정의를 v4 흐름에 맞게 다시 썼다. 리뷰어는 파일을 쓰지 않고 보고 전문을 돌려주며, 역할·리뷰 보고는 작업 기록 폴더 `reports/`에 둔다. RED 역할은 관련 테스트 명령으로 실패를 확인하고 실패한 테스트 이름을 모두 보고한다. 시그니처가 없어 컴파일·로드되지 않는 실패 테스트는 구현 쪽이 새로 만드는 시그니처만 빈 뼈대로 맞춰 실패를 확인하고, 기존 시그니처·계약과 다르면 "테스트 결함 의심"으로 보고한다.
+- gx-tdd: 정책 충돌·서로 다른 요구 해석·권한·데이터 이관·공유 계약 변경은 한 파일이어도 질문하기 전에 독립 설계 비판을 거치고, 비판에서 나온 선택까지 한 번에 물은 뒤 최종 계획을 승인받는다. 4.0.0의 "선택이 필요하면 먼저 묻는다"를 따라 비판 없이 설계 질문부터 하고 멈춘 경우가 스모크에서 있었다. 같은 기능의 후속 요청은 차이를 되묻지 않고 요청한 변경을 계획에 넣는다.
+- gx-tdd: 기대한 동작 때문에 실패한 테스트 이름을 출력에서 확인하고, 그 테스트가 구현 뒤 같은 명령·범위에서 통과해야 한다. 스모크에서 실패 확인 출력을 잘라 어떤 테스트가 실패했는지 남지 않은 경우가 세 번 있었다. 맡길 때는 `oh-my-gx:` 역할만 쓴다. 옛 `--phase`는 단계와 관계없이 조사·대화로 끝낸다.
+- gx-lens·gx-tech-debt·gx-research는 질문을 질문 도구 대신 대화로 묻는다. 결정 기록 훅이 읽기 전용 조사의 답을 `.dev/{브랜치}/decisions.md`에 남기던 문제를 막는다. 읽기 전용 스킬이 미리 허용하던 명령도 본문이 쓰는 조회만으로 좁혔다.
+- gx-lens: 쿼리에 "~로 바꾸면"처럼 바꿀 내용이 있으면 `--idea` 없이도 영향 분석까지 한다. architect·security-auditor 역할을 이 영향 분석에 맞춰 줄였다.
+- gx-visualize: `auto`는 Archify를 설치하지 않고, `--backend archify`를 명시했을 때만 1회 전역 설치한다. 브라우저용 Mermaid를 11.17.2로 고정하고 SHA-384로 확인한다. "흐름" 요청은 service 뷰로 보낸다.
+- gx-tech-debt: Gradle·Cargo 트리 조회를 점수 상태에서 빼고, 감사 도구가 없는 생태계는 부분 점수를 대상 유형과 함께 보인다. gx-research는 Jina Reader 재시도를 공개 인터넷 주소로 제한한다.
+- gx-context: 작업 계획이 원장과 맞으면 계획 절차 문서를 읽지 않고 한 줄로 마친다. 스캔 절차는 `modes/create.md`로 옮겼고, 동기화의 병합 판정은 `origin/<베이스>` 기준이다. 개발 중 자동 문서 대조 없이 요청한 정리만 하고, `--sync`는 작업 기록의 `delivery.md`로 PR 주소를 채운다. 계획이 원장과 맞는 실행에서 읽는 분량이 약 80KB에서 25KB로 줄었다.
+- gx-setup: 설정 기록을 Claude Code·Codex 모두 helper 하나로 통일했다.
+- README·사용 가이드·소개 페이지·Codex 가이드의 v3 설명(진입 질문, 완료점 추천, 민감 파일 경고 등)을 고치고, 사전 준비(Python 3.10 이상, Windows Git Bash, `gh` 로그인)와 `.dev` 공유 방식, 다른 개발 플러그인과 함께 쓸 때의 `CLAUDE.md` 안내를 적었다. Codex 실측 기준은 CLI 0.172.0이다.
+- 설계 문서의 미결정 "gx-tdd 기록이 없는 단독 커밋의 검증"을 지금 동작(검증 없이 커밋하고 보고에 표시)으로 확정했다.
+
+### 확인하지 못한 것
+
+- `tests/test_codex_*`는 로컬에서 실행하지 않았다(CI에서 확인).
+- Codex 실제 세션과 Linux에서의 훅 동작은 확인하지 않았다.
+
 ## v4.0.0 (2026-12-07) — 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 쓴다
 
 ### 호환성 변경

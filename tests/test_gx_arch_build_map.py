@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -27,6 +28,18 @@ def _write(root, relative, text):
     path = Path(root) / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+MERMAID_FIXTURE = b"/*mermaid*/" + b" " * 600_000
+
+
+def _cache_mermaid_asset(module, map_dir):
+    """다운로드 없이 확보된 상태를 만든다. 고정 SHA-384를 fixture 값으로 바꿔 네트워크를 쓰지 않는다."""
+    assets = Path(map_dir) / "assets"
+    assets.mkdir(parents=True)
+    (assets / "mermaid.min.js").write_bytes(MERMAID_FIXTURE)
+    return mock.patch.object(module.fallback_renderer, "_MERMAID_ASSET_SHA384",
+                             hashlib.sha384(MERMAID_FIXTURE).hexdigest())
 
 
 def _user_controller(endpoints):
@@ -164,10 +177,8 @@ class BuildMapTests(unittest.TestCase):
     def test_archify_failure_falls_back_to_a_drawn_mermaid_and_keeps_the_fallback_receipt(self):
         _project(self.root)
         self.command = _fake_archify(self.work, validation_exit=1)
-        assets = self.map_dir / "assets"
-        assets.mkdir(parents=True)
-        (assets / "mermaid.min.js").write_bytes(b"/*mermaid*/" + b" " * 600_000)  # 다운로드 없이 확보된 상태
-        report = self.build()
+        with _cache_mermaid_asset(self.module, self.map_dir):
+            report = self.build()
         self.assertEqual(report["validation_status"], "fallback")
         self.assertEqual({entry["backend"] for entry in report["domains"]}, {"mermaid"})
         self.assertTrue(report["mermaid_asset"]["available"])
@@ -292,25 +303,32 @@ class BuildMapTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
 
     def test_archify_discovery_runs_once_per_run_not_once_per_domain(self):
-        # 2026-09-28 최종 리뷰 I1: archify_command를 생략(기본 경로)하면 도메인 루프
-        # 전에 ensure_archify()를 한 번만 부르고, 그 결과를 모든 도메인이 공유한다.
+        # archify_command를 생략(기본 경로)하면 도메인 루프 전에 ensure_archify()를
+        # 한 번만 부르고, 그 결과를 모든 도메인이 공유한다. auto는 설치하지 않는다.
         _project(self.root)
-        assets = self.map_dir / "assets"
-        assets.mkdir(parents=True)
-        (assets / "mermaid.min.js").write_bytes(b"/*mermaid*/" + b" " * 600_000)  # 다운로드 없이 확보된 상태
         blocked = {
             "available": False,
             "command": None,
-            "attempts": [{"phase": "install", "command": ["npx"], "exit_code": 1, "stderr": "blocked"}],
+            "attempts": [{"phase": "install-skipped", "command": None, "exit_code": None, "stderr": "skipped"}],
         }
-        with mock.patch.object(self.module.backend_detector, "ensure_archify", return_value=blocked) as ensure:
+        with _cache_mermaid_asset(self.module, self.map_dir), \
+                mock.patch.object(self.module.backend_detector, "ensure_archify", return_value=blocked) as ensure:
             report = self.module.build_map(self.root, self.map_dir)
-        ensure.assert_called_once()
+        ensure.assert_called_once_with(install=False)
         self.assertEqual({entry["domain"] for entry in report["domains"]}, {"code", "user"})
         for entry in report["domains"]:
             self.assertNotEqual(entry["backend"], "archify")
             receipt = json.loads((self.map_dir / "receipts" / f"{entry['domain']}.receipt.json").read_text(encoding="utf-8"))
             self.assertIn("archify-discovery", [attempt["backend"] for attempt in receipt["attempts"]])
+
+    def test_explicit_archify_backend_allows_one_install(self):
+        # 전역 설치(네트워크)는 사용자가 --backend archify를 명시했을 때만 허용한다.
+        _project(self.root)
+        blocked = {"available": False, "command": None, "attempts": []}
+        with _cache_mermaid_asset(self.module, self.map_dir), \
+                mock.patch.object(self.module.backend_detector, "ensure_archify", return_value=blocked) as ensure:
+            self.module.build_map(self.root, self.map_dir, backend="archify")
+        ensure.assert_called_once_with(install=True)
 
 
 if __name__ == "__main__":

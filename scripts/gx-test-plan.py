@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Plan affected tests and validate exact, same-run evidence; never execute commands."""
+"""Plan affected tests for the current changes; never execute commands."""
 import argparse
-from datetime import datetime, timezone
 import fnmatch
 import hashlib
 import importlib.util
@@ -19,8 +18,6 @@ DEPENDENCIES = {'package.json', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yam
                 'settings.gradle', 'settings.gradle.kts', 'gradle.properties',
                 'pom.xml', 'requirements.txt', 'pyproject.toml', 'poetry.lock',
                 'uv.lock', 'go.mod', 'go.sum', 'Cargo.toml', 'Cargo.lock'}
-OVERRIDE = 'test-plan-override'
-BASELINE_COUNTS = 'baseline-tests.json'
 
 
 def selection_excluded(path):
@@ -48,12 +45,6 @@ def fingerprint(root):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.fingerprint(root)
-
-
-def tree_fingerprint(value):
-    if not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]+:[0-9a-f]{12}', value):
-        raise ValueError('invalid code fingerprint')
-    return value.split(':', 1)[1]
 
 
 def relative(value):
@@ -177,74 +168,6 @@ def build_command(settings):
     if command in ('./gradlew build', 'gradlew build', 'gradlew.bat build'):
         return command + ' -x test testClasses'
     raise ValueError('buildOnly required for custom build command (test-free execution must be explicit)')
-
-
-def focused(args):
-    """Return a current-task file command without Git, execution or a full fallback."""
-    root = args.cwd.resolve()
-    config = read_json(args.config or root / '.claude/config.json')
-    types = config.get('projectTypes', {}) if isinstance(config, dict) else {}
-    name, separator, raw_directory = args.project.partition(':')
-    if not separator or not isinstance(types, dict) or name not in types:
-        raise ValueError('focused project must identify a configured TYPE:RELROOT')
-    directory = relative(raw_directory)
-    folder = (root / directory).resolve()
-    settings = types[name]
-    if not isinstance(settings, dict) or not folder.is_dir() or not folder.is_relative_to(root):
-        raise ValueError('focused project root is missing or outside the project')
-    if settings.get('roots') is not None and directory not in {
-            relative(path) for path in settings['roots']}:
-        raise ValueError('focused project is outside configured roots')
-    if not has_marker(root, directory, settings.get('detect', [])):
-        raise ValueError('focused project marker was not detected')
-    settings = project_commands(directory, settings)
-    tests = read_json(args.tests_file)
-    if not isinstance(tests, list) or not tests or any(not isinstance(p, str) or not p for p in tests):
-        raise ValueError('focused tests must be a nonempty repository-relative path array')
-    files = []
-    for value in tests:
-        path = relative(value)
-        target = (root / path).resolve()
-        if (not under(path, directory) or not target.is_relative_to(folder) or
-                not target.is_file()):
-            raise ValueError(f'focused test is missing or outside selected project: {value}')
-        files.append(local(path, directory))
-    files = sorted(set(files))
-    # A root-level filename beginning with '-' must remain an operand, not a runner flag.
-    operands = file_operands(files)
-    result = {'supported': True, 'project': f'{name}:{directory}', 'cwd': directory, 'scope': files}
-
-    def unsupported(reason):
-        return {**result, 'supported': False, 'requires': 'focusedTest', 'reason': reason}
-
-    template = settings.get('focusedTest')
-    if template:
-        if not isinstance(template, str):
-            raise ValueError('focusedTest must be a command template string')
-        if '{files}' in template and '{pattern}' not in template:
-            command = template.replace('{files}', operands)
-        elif ('--tests {pattern}' in template and '{files}' not in template and
-              all(path.endswith(('.java', '.kt')) for path in files)):
-            patterns = ' '.join('--tests ' + shlex.quote(Path(path).stem) for path in files)
-            command = template.replace('--tests {pattern}', patterns)
-        else:
-            return unsupported('configured focusedTest needs {files} or Java/Kotlin --tests {pattern}')
-        return {**result, 'command': command, 'runner': 'configured'}
-
-    base = settings.get('test', '')
-    if base in ('pytest', 'python -m pytest', 'python3 -m pytest'):
-        return {**result, 'command': base + ' ' + operands, 'runner': 'pytest'}
-    package_path = folder / 'package.json'
-    if base == 'npm test' and package_path.is_file():
-        package = read_json(package_path)
-        scripts = package.get('scripts', {}) if isinstance(package, dict) else {}
-        script = scripts.get('test', '') if isinstance(scripts, dict) else ''
-        known = {'vitest': 'npm test -- --run', 'vitest run': 'npm test --',
-                 'jest': 'npm test -- --runInBand --runTestsByPath', 'node --test': 'npm test --'}
-        if isinstance(script, str) and script.strip() in known:
-            script = script.strip()
-            return {**result, 'command': known[script] + ' ' + operands, 'runner': script}
-    return unsupported('runner has no known current-file invocation; configure focusedTest explicitly')
 
 
 def select_tests(root, project, paths, task_tests, global_reason, ownership):
@@ -376,125 +299,9 @@ def plan(args):
             'changed': paths, 'rerunTests': args.rerun_tests, 'entries': entries, 'skipped': skipped}
 
 
-def override_plan(args):
-    """One-entry plan for the user's test-plan-override so record/reuse bind it to run, tree and scope.
-
-    The override exists because detection failed, so the unreadable config is not part of its identity."""
-    root = args.cwd.resolve()
-    if not args.command.strip():
-        raise ValueError('override command is empty')
-    scope = ['*'] if args.scope == ['*'] else sorted({relative(p) for p in args.scope})
-    if '*' in scope and len(scope) > 1:
-        raise ValueError("override scope is '*' or test paths, not both")
-    entry = {'project': f'{OVERRIDE}:.', 'type': OVERRIDE, 'cwd': '.', 'kind': 'test',
-             'command': args.command, 'scope': scope, 'reason': OVERRIDE}
-    entry['id'] = digest({k: v for k, v in entry.items() if k != 'reason'})[:16]
-    return {'version': 1, 'source': OVERRIDE, 'runId': args.run_id, 'root': str(root),
-            'fingerprint': fingerprint(root), 'configPath': None, 'configHash': None, 'base': None,
-            'changed': [], 'rerunTests': False, 'entries': [entry], 'skipped': []}
-
-
-def identity(root, value, entry_id):
-    if str(root) != value['root'] or tree_fingerprint(fingerprint(root)) != tree_fingerprint(value['fingerprint']):
-        raise ValueError('code fingerprint changed or project root differs; regenerate plan')
-    if value.get('source') != OVERRIDE and digest(read_json(value['configPath'])) != value['configHash']:
-        raise ValueError('validation configuration changed; regenerate plan')
-    entry = next(e for e in value['entries'] if e['id'] == entry_id)
-    return {'runId': value['runId'], 'root': value['root'], 'fingerprint': tree_fingerprint(value['fingerprint']),
-            'configHash': value['configHash'], 'entry': {k: entry[k] for k in
-             ('project', 'type', 'cwd', 'kind', 'command', 'scope')}}, entry
-
-
-def test_ids(path):
-    value = read_json(path) if path else []
-    if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
-        raise ValueError('expected a test ID array')
-    return set(value)
-
-
-def covers(scope, baseline_scope):
-    """A full run covers any baseline scope of its project; a file scope covers its own subsets."""
-    return scope == ['*'] or (baseline_scope != ['*'] and set(baseline_scope) <= set(scope))
-
-
-def baseline_tests(path, entry):
-    counts = read_json(path) if path.is_file() else []
-    return max((item['tests'] for item in counts
-                if item['project'] == entry['project'] and covers(entry['scope'], item['scope'])),
-               default=None)
-
-
-def record_baseline(path, entry, tests):
-    """Step 0.5 counts survive a failing run: later known-failure runs must reach them."""
-    counts = [item for item in (read_json(path) if path.is_file() else [])
-              if (item['project'], item['scope']) != (entry['project'], entry['scope'])]
-    counts.append({'project': entry['project'], 'scope': entry['scope'], 'tests': tests})
-    path.write_text(json.dumps(counts, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-
-
-def proof_action(args):
-    root, value = args.cwd.resolve(), read_json(args.plan)
-    proof_path = args.proof.resolve()
-    if args.action == 'record':
-        # Overwrite a previous pass before validating, so failed/zero/stale attempts invalidate it.
-        # The duration survives a failure so the next run of the same entry can be estimated.
-        duration = getattr(args, 'duration_seconds', None)
-        placeholder = {'passed': False, **({'durationSeconds': duration} if duration is not None else {})}
-        proof_path.parent.mkdir(parents=True, exist_ok=True)
-        proof_path.write_text(json.dumps(placeholder) + '\n', encoding='utf-8')
-    key, entry = identity(root, value, args.entry)
-    known = test_ids(getattr(args, 'known_failures_file', None))
-    if args.action == 'reuse':
-        proof = read_json(proof_path)
-        if not proof.get('passed') or proof.get('identity') != key:
-            raise ValueError('no matching successful evidence in this run')
-        if not set(proof.get('knownFailures', [])) <= known:
-            raise ValueError('recorded failures are not in the current known failures')
-        log = Path(proof['log'])
-        if hashlib.sha256(log.read_bytes()).hexdigest() != proof['logHash']:
-            raise ValueError('evidence log changed')
-        return {'reusable': True, 'entry': args.entry, 'knownFailures': proof.get('knownFailures', [])}
-    failed = test_ids(getattr(args, 'failed_file', None))
-    counts = proof_path.parent / BASELINE_COUNTS
-    if getattr(args, 'baseline', False) and entry['kind'] == 'test' and args.tests > 0:
-        record_baseline(counts, entry, args.tests)
-    # A failing run passes only when every failure was accepted at the baseline (known-failures).
-    accepted = (entry['kind'] == 'test' and args.failures > 0 and
-                len(failed) == args.failures and failed <= known)
-    if args.failures and not accepted:
-        raise ValueError('failed test outside known failures cannot be reused')
-    if (args.exit_code != 0 and not accepted) or (entry['kind'] == 'test' and args.tests < 1):
-        raise ValueError('failed/zero/unconfirmed test execution cannot be reused')
-    if accepted:
-        # A runner that stops at the first failure (Gradle without --continue, Maven without -fae)
-        # can skip later tests; the baseline count of the same project and scope bounds that.
-        expected = baseline_tests(counts, entry)
-        if expected is None:
-            raise ValueError('known failures need a baseline test count for this project and scope '
-                             '(실행 수를 대조할 기준이 없음)')
-        if args.tests < expected:
-            raise ValueError(f'{args.tests} tests ran, fewer than the baseline {expected}: '
-                             'a runner may have stopped at a known failure')
-    log = args.log.resolve()
-    proof = {'passed': True, 'identity': key, 'exitCode': args.exit_code,
-             'tests': args.tests, 'failures': args.failures, 'log': str(log),
-             'logHash': hashlib.sha256(log.read_bytes()).hexdigest(),
-             'recordedAt': datetime.now(timezone.utc).isoformat()}
-    if accepted:
-        proof['knownFailures'] = sorted(failed)
-    if getattr(args, 'duration_seconds', None) is not None:
-        proof['durationSeconds'] = args.duration_seconds
-    proof_path.write_text(json.dumps(proof, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    return {'recorded': True, 'entry': args.entry, 'knownFailures': proof.get('knownFailures', [])}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest='action', required=True)
-    task_focused = subs.add_parser('focused')
-    task_focused.add_argument('--project', required=True)
-    task_focused.add_argument('--tests-file', required=True, type=Path)
-    task_focused.add_argument('--config', type=Path)
     planning = subs.add_parser('plan')
     planning.add_argument('--base', required=True)
     planning.add_argument('--run-id', required=True)
@@ -504,39 +311,15 @@ def main():
     planning.add_argument('--ownership-file', type=Path)
     planning.add_argument('--full', action='store_true')
     planning.add_argument('--rerun-tests', action='store_true')
-    overriding = subs.add_parser('override')
-    overriding.add_argument('--run-id', required=True)
-    overriding.add_argument('--command', required=True)
-    overriding.add_argument('--scope', nargs='+', default=['*'])
-    for name in ('record', 'reuse'):
-        sub = subs.add_parser(name)
-        sub.add_argument('--plan', required=True, type=Path)
-        sub.add_argument('--entry', required=True)
-        sub.add_argument('--proof', required=True, type=Path)
-        sub.add_argument('--known-failures-file', type=Path)
-        if name == 'record':
-            sub.add_argument('--log', required=True, type=Path)
-            sub.add_argument('--exit-code', required=True, type=int)
-            sub.add_argument('--tests', type=int, default=-1)
-            sub.add_argument('--failures', type=int, default=0)
-            sub.add_argument('--failed-file', type=Path)
-            sub.add_argument('--duration-seconds', type=float)
-            sub.add_argument('--baseline', action='store_true')
-    for sub in subs.choices.values():
-        sub.add_argument('--cwd', required=True, type=Path)
+    planning.add_argument('--cwd', required=True, type=Path)
     args = parser.parse_args()
     try:
-        if args.action == 'focused':
-            result = focused(args)
-        elif args.action == 'override':
-            result = override_plan(args)
-        else:
-            result = plan(args) if args.action == 'plan' else proof_action(args)
-    except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as exc:
+        result = plan(args)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         sys.stderr.buffer.write(f'test plan blocked: {exc}\n'.encode('utf-8'))
         return 1
     sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
-    return 2 if args.action == 'focused' and not result['supported'] else 0
+    return 0
 
 
 if __name__ == '__main__':

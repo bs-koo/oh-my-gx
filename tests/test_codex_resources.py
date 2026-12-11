@@ -97,9 +97,9 @@ class ResourceTests(unittest.TestCase):
     def test_real_export_is_self_contained_for_skills_only_install(self):
         sync = load("gx_sync", "scripts/sync-codex-resources.py")
         expected = sync.expected_files(ROOT)
-        self.assertEqual(len(list((ROOT / "agents").glob("*.md"))), 17)
+        self.assertEqual(len(list((ROOT / "agents").glob("*.md"))), 9)
         role_base = ROOT / ".claude/skills/gx-work/references/codex-roles"
-        self.assertEqual(len(json.loads(expected[role_base / "index.json"])), 17)
+        self.assertEqual(len(json.loads(expected[role_base / "index.json"])), 9)
         with tempfile.TemporaryDirectory() as directory:
             copy = Path(directory)
             for source, content in expected.items():

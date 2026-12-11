@@ -111,6 +111,33 @@ class TeamWorkTests(unittest.TestCase):
             self.assertEqual(TEAM.inspect(teammate, 'W07', branch)['base']['status'], 'assigned-or-completed')
             self.assertEqual(TEAM.inspect(teammate, 'W07', branch, base='missing')['base']['status'], 'unknown')
 
+    def test_tag_named_like_branch_keeps_current_branch_and_run_record(self):
+        # --short는 같은 이름의 태그가 있으면 heads/<브랜치>를 돌려줘 실행 기록을 찾지 못하고 새 작업(start-local)으로 판정했다.
+        def git(cwd, *args):
+            return subprocess.run(['git', '-c', 'user.name=GX', '-c', 'user.email=gx@example.invalid', *args],
+                                  cwd=cwd, capture_output=True, check=True)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            git(root, 'init', '-q', '-b', 'main')
+            plan = root / '.dev' / 'plan.md'
+            plan.parent.mkdir()
+            plan.write_text(PLAN, encoding='utf-8')
+            git(root, 'add', '.dev/plan.md')
+            git(root, 'commit', '-qm', 'plan')
+            git(root, 'tag', 'main')
+            self.assertEqual(TEAM.inspect(root, 'W07')['current-branch'], 'main')
+            branch, run_id = 'chore/gx-w07', 'run-w07-first'
+            git(root, 'switch', '-qc', branch)
+            state = root / '.dev' / 'chore-gx-w07' / 'state.md'
+            state.parent.mkdir()
+            state.write_text(f'pipeline: gx-tdd\nstatus: in_progress\nbranch: {branch}\nwork-id: W07\nrun-id: {run_id}\n',
+                             encoding='utf-8')
+            git(root, 'tag', branch)
+            result = TEAM.inspect(root, 'W07', run_id=run_id)
+            self.assertEqual(result['current-branch'], branch)
+            self.assertEqual(result['action'], 'resume-local')
+
 
 if __name__ == '__main__':
     unittest.main()

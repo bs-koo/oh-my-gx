@@ -56,8 +56,8 @@ def _is_excluded(path: Path, root: Path) -> bool:
 def _read_source(path: Path) -> str | None:
     """Read a scanned source file, falling back to cp949 for legacy Korean sources.
 
-    오래된 한국어 JSP·Java 코드베이스에는 CP949로 저장된 파일이 섞여 있는 경우가 흔하다
-    (실측: GSEED Gseed_Web_Renew, JSP 81개 중 2개). utf-8을 먼저 시도하고 실패하면
+    오래된 한국어 JSP·Java 코드베이스에는 CP949로 저장된 파일이 섞여 있는 경우가 흔하다.
+    utf-8을 먼저 시도하고 실패하면
     cp949로 재시도한다. 둘 다 실패하면 errors="replace"로 문자를 조용히 뭉개는 대신
     None을 반환해, 호출자가 그 파일을 건너뛰고 기록하게 한다.
     """
@@ -255,7 +255,7 @@ def _class_kind(text: str, rel_path: str | None = None) -> str | None:
             return "service"
     if class_match:
         name = class_match.group(1)
-        # Facade는 컨트롤러와 여러 서비스 사이의 계층이다(kereb reb: Controller → RebFacade
+        # Facade는 컨트롤러와 여러 서비스 사이의 계층이다(Controller → XFacade
         # → 서비스들). service 경계 밖의 @Component에는 유틸도 많으므로
         # 그 밖에서는 Facade 이름으로 한정한다(설계서 §5.8.3, D3).
         # 인터페이스 `XFacade` + 구현 `XFacadeImpl`도 기존 Impl 병합(_merge_service_impls

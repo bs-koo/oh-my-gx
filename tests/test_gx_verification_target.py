@@ -20,6 +20,7 @@ class StandaloneCommitTest(unittest.TestCase):
             status = json.loads(result.stdout)
             self.assertEqual(status['gate'], 'untracked')
             self.assertEqual(status['commit'], '')
+            self.assertEqual(status['branch'], 'test')
 
 
 @unittest.skipUnless(shutil.which('svn') and shutil.which('svnadmin'), 'SVN 필요')
@@ -117,6 +118,21 @@ class VerificationTargetTest(unittest.TestCase):
         state.write_text('pipeline: gx-tdd\nstatus: cancelled\n', encoding='utf-8')
         self.assertEqual(self.call('check', '--target', 'head')['gate'], 'migration-required')
 
+    def test_tag_named_like_branch_still_finds_work_record_and_protected_branch(self):
+        # 짧은 이름(rev-parse --abbrev-ref)은 같은 이름의 태그가 있으면 heads/<브랜치>가 되어 작업 기록을 찾지 못하고
+        # (untracked로 통과) 보호 브랜치 이름도 heads/main으로 보고했다.
+        self.git('switch', '-qc', 'feat/tag')
+        state = self.repo / '.dev/feat-tag/state.md'
+        state.parent.mkdir(parents=True)
+        state.write_text('pipeline: gx-tdd\nstatus: in_progress\nverify-status: pending\n', encoding='utf-8')
+        self.git('tag', 'feat/tag')
+        status = self.call('check', '--target', 'index')
+        self.assertEqual(status['branch'], 'feat/tag')
+        self.assertEqual(status['gate'], 'required')
+        self.git('switch', '-qc', 'main')
+        self.git('tag', 'main')
+        self.assertEqual(self.call('check', '--target', 'index')['branch'], 'main')
+
     def test_pr_verifies_commit_without_dirty_worktree_or_staged_edits(self):
         self.path.write_text('staged', encoding='utf-8')
         self.git('add', 'answer.txt')
@@ -184,6 +200,89 @@ class VerificationTargetTest(unittest.TestCase):
                 self.assertEqual(self.call('check', '--target', 'index')['gate'], 'migration-required')
         state.write_text('pipeline: gx-tdd\nstatus: completed\n' + proof, encoding='utf-8')
         self.assertEqual(self.call('check', '--target', 'head')['gate'], 'passed')
+
+    def record_worktree_pass(self):
+        working = self.call('check', '--target', 'worktree')
+        state = self.repo / '.dev' / 'test' / 'state.md'
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text('pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\n'
+                         f'verify-fingerprint: {working["fingerprint"]}\nverify-tree: {working["tree"]}\n',
+                         encoding='utf-8')
+
+    def test_required_target_names_worktree_files_left_out_of_a_verified_worktree(self):
+        self.path.write_text('staged', encoding='utf-8')
+        self.git('add', self.path.name)
+        (self.repo / 'later.txt').write_text('not staged', encoding='utf-8')
+        self.record_worktree_pass()
+        # 훅이 부르는 일반 check는 gate만 판정하고 작업 트리 전체를 다시 읽지 않는다.
+        self.assertNotIn('worktreeVerified', self.call('check', '--target', 'index'))
+        index = self.call('check', '--target', 'index', '--explain')
+        self.assertEqual({key: index.get(key) for key in ('gate', 'worktreeVerified', 'notInTarget', 'notInTargetTruncated')},
+                         {'gate': 'required', 'worktreeVerified': True, 'notInTarget': ['later.txt'],
+                          'notInTargetTruncated': False})
+        head = self.call('check', '--target', 'head', '--explain')
+        self.assertEqual((head['gate'], head['notInTarget']), ('required', ['answer.txt', 'later.txt']))
+        self.assertNotIn('worktreeVerified', self.call('check', '--target', 'worktree', '--explain'))
+        # 검증한 작업 트리가 바뀌면 빠진 파일로 설명하지 않는다.
+        (self.repo / 'later.txt').write_text('edited after verify', encoding='utf-8')
+        index = self.call('check', '--target', 'index', '--explain')
+        self.assertEqual((index['gate'], index['worktreeVerified']), ('required', False))
+        self.assertNotIn('notInTarget', index)
+
+    def test_not_in_target_list_is_capped(self):
+        for number in range(55):
+            (self.repo / f'new{number:02}.txt').write_text('new', encoding='utf-8')
+        self.record_worktree_pass()
+        index = self.call('check', '--target', 'index', '--explain')
+        self.assertEqual(index['notInTarget'], [f'new{number:02}.txt' for number in range(50)])
+        self.assertTrue(index['notInTargetTruncated'])
+
+    def test_difference_hidden_from_status_is_not_explained_as_left_out_files(self):
+        # assume-unchanged 파일의 수정은 작업 트리 지문에는 들어가지만 git status에는 보이지 않는다.
+        hidden = self.repo / 'hidden.txt'
+        hidden.write_text('base', encoding='utf-8')
+        self.git('add', hidden.name)
+        self.git('commit', '-qm', 'hidden')
+        self.git('update-index', '--assume-unchanged', hidden.name)
+        hidden.write_text('changed but hidden', encoding='utf-8')
+        self.record_worktree_pass()
+        index = self.call('check', '--target', 'index', '--explain')
+        self.assertEqual((index['gate'], index['worktreeVerified']), ('required', False))
+        self.assertNotIn('notInTarget', index)
+
+    def test_finish_names_files_created_or_changed_during_verification(self):
+        (self.repo / 'draft.txt').write_text('before', encoding='utf-8')
+        (self.repo / 'stable.txt').write_text('untouched', encoding='utf-8')
+        started = self.start('worktree')
+        (self.repo / 'coverage').mkdir()
+        (self.repo / 'coverage/report.txt').write_text('generated', encoding='utf-8')
+        (self.repo / 'draft.txt').write_text('after', encoding='utf-8')
+        self.path.write_text('rewritten by a test', encoding='utf-8')
+        (self.repo / '.dev/test').mkdir(parents=True)
+        (self.repo / '.dev/test/log.txt').write_text('runtime', encoding='utf-8')
+        failed = self.call('finish', '--session', started['session'], check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('검증이 끝나기 전에 대상이 변경됐습니다(새 파일: coverage/report.txt; 변경: answer.txt, draft.txt)',
+                      failed.stderr)
+        self.assertIn('.gitignore', failed.stderr)
+        self.assertNotIn('stable.txt', failed.stderr)
+        self.assertNotIn('.dev', failed.stderr)
+
+    def test_run_location_failure_names_files_created_by_the_run(self):
+        # index·head 검증은 실행 위치(임시 체크아웃 또는 같은 내용의 원본)에서 테스트가 만든 파일로 실패한다.
+        for isolated in (True, False):
+            with self.subTest(isolated=isolated):
+                self.path.write_text('working' if isolated else 'committed', encoding='utf-8')
+                started = self.start('index')
+                directory = Path(started['directory'])
+                self.assertEqual(directory != self.repo, isolated)
+                (directory / 'coverage').mkdir(exist_ok=True)
+                (directory / 'coverage/report.txt').write_text('generated', encoding='utf-8')
+                failed = self.call('finish', '--session', started['session'], check=False)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn('검증 실행 위치의 코드가 선택한 대상과 다릅니다(새 파일: coverage/report.txt). '
+                              '테스트가 만든 산출물이면 .gitignore에 넣거나 지운 뒤 다시 검증하세요', failed.stderr)
+                shutil.rmtree(directory / 'coverage')
 
     def test_dirty_worktree_pass_cannot_authorize_a_different_head_or_index(self):
         self.path.write_text('staged', encoding='utf-8')

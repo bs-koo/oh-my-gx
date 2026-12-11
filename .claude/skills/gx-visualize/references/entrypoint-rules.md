@@ -12,7 +12,7 @@
 | `repository` | `@Repository`·`@Mapper` 클래스·인터페이스 | `*DAO`·`*Dao` 클래스 |
 | `table` | MyBatis XML의 `<select>`·`<insert>`·`<update>`·`<delete>` 본문에서 추출한 테이블명 | 동일 |
 
-**Facade와 서비스 지원 클래스.** 컨트롤러와 여러 서비스 사이에 `@Component` Facade를 두는 구조가 있다(kereb reb: `RebController → RebFacade → 서비스들`). 서비스 구현 안에서 Reader·Executor·Linker에게 처리를 위임하기도 한다. 이런 클래스가 빠지면 Mapper·DB로 이어지는 체인이 끊기므로, 프로젝트 상대 경로나 Java package에 정확한 `service` 세그먼트가 있는 `@Component`를 서비스 계층으로 포함한다. `service/impl`도 해당하며 이름의 접미사는 제한하지 않는다. 그 경계 밖의 `@Component` 유틸(예: `support/ExcelSupport`)과 어노테이션 없는 지원 클래스는 이 조건으로 추가하지 않는다. 경계 밖에서도 이름이 `Facade`·`FacadeImpl`이면 기존 규칙으로 서비스 계층에 포함한다. 인터페이스 `XFacade` + 구현 `XFacadeImpl`도 기존 Impl 병합이 한 노드로 합친다. `facade` 폴더는 `controller`·`service`처럼 계층 폴더로 취급한다 — 도메인은 그 앞 세그먼트다.
+**Facade와 서비스 지원 클래스.** 컨트롤러와 여러 서비스 사이에 `@Component` Facade를 두는 구조가 있다(`XController → XFacade → 서비스들`). 서비스 구현 안에서 Reader·Executor·Linker에게 처리를 위임하기도 한다. 이런 클래스가 빠지면 Mapper·DB로 이어지는 체인이 끊기므로, 프로젝트 상대 경로나 Java package에 정확한 `service` 세그먼트가 있는 `@Component`를 서비스 계층으로 포함한다. `service/impl`도 해당하며 이름의 접미사는 제한하지 않는다. 그 경계 밖의 `@Component` 유틸(예: `support/ExcelSupport`)과 어노테이션 없는 지원 클래스는 이 조건으로 추가하지 않는다. 경계 밖에서도 이름이 `Facade`·`FacadeImpl`이면 기존 규칙으로 서비스 계층에 포함한다. 인터페이스 `XFacade` + 구현 `XFacadeImpl`도 기존 Impl 병합이 한 노드로 합친다. `facade` 폴더는 `controller`·`service`처럼 계층 폴더로 취급한다 — 도메인은 그 앞 세그먼트다.
 
 ## edge relation 값
 
@@ -45,7 +45,7 @@ SQL 노드는 [MyBatis DynamicContext](https://github.com/mybatis/mybatis-3/blob
 
 ## 서비스 인터페이스·구현체 병합
 
-eGov·Spring 관례상 컨트롤러는 인터페이스를 주입받고 실제 로직은 `{X}Impl`에 있다. 스캐너는 파일 단위로 노드를 만들기 때문에 병합하지 않으면 인터페이스 노드는 컨트롤러에서만 닿는 막다른 길이 되고, 구현체가 호출하는 저장소 쪽은 별개의 덩어리로 남아 체인이 끊긴다(모든 GX 프로젝트에서 발생).
+eGov·Spring 관례상 컨트롤러는 인터페이스를 주입받고 실제 로직은 `{X}Impl`에 있다. 스캐너는 파일 단위로 노드를 만들기 때문에 병합하지 않으면 인터페이스 노드는 컨트롤러에서만 닿는 막다른 길이 되고, 구현체가 호출하는 저장소 쪽은 별개의 덩어리로 남아 체인이 끊긴다.
 
 - 선언된 `implements`와 기존 `{X}Impl` 관례를 확인해 인터페이스와 구현체가 유일하게 대응할 때만 합친다. 여러 구현체 중 하나를 임의로 선택하지 않는다.
 - 살아남는 노드는 인터페이스(`{X}`)다 — 컨트롤러가 필드 타입으로 가리키는 대상이라 ID가 안정적이다.

@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import html
 import json
@@ -644,12 +645,22 @@ class EnsureMermaidAssetTests(unittest.TestCase):
 
         return fake_run
 
+    PAYLOAD = b"x" * 600_000
+
+    def _pinned(self, payload: bytes):
+        """테스트 payload를 고정 버전으로 간주한다 - 실제 네트워크 파일을 받지 않는다."""
+        return mock.patch.object(self.renderer, "_MERMAID_ASSET_SHA384", hashlib.sha384(payload).hexdigest())
+
+    def test_asset_url_pins_an_exact_version_with_a_sha384(self):
+        self.assertRegex(self.renderer._MERMAID_ASSET_URL, r"/mermaid@\d+\.\d+\.\d+/dist/mermaid\.min\.js$")
+        self.assertRegex(self.renderer._MERMAID_ASSET_SHA384, r"^[0-9a-f]{96}$")
+
     def test_download_success_writes_asset_and_records_attempt(self):
         with tempfile.TemporaryDirectory() as temporary:
             assets_dir = Path(temporary) / "assets"
-            with mock.patch.object(self.renderer.shutil, "which", return_value="curl"):
+            with self._pinned(self.PAYLOAD), mock.patch.object(self.renderer.shutil, "which", return_value="curl"):
                 with mock.patch.object(
-                    self.renderer.subprocess, "run", side_effect=self._fake_run_writing(b"x" * 600_000)
+                    self.renderer.subprocess, "run", side_effect=self._fake_run_writing(self.PAYLOAD)
                 ) as run:
                     result = self.renderer.ensure_mermaid_asset(assets_dir)
 
@@ -664,13 +675,42 @@ class EnsureMermaidAssetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             assets_dir = Path(temporary)
             assets_dir.mkdir(exist_ok=True)
-            (assets_dir / "mermaid.min.js").write_bytes(b"x" * 600_000)
-            with mock.patch.object(self.renderer.subprocess, "run") as run:
+            (assets_dir / "mermaid.min.js").write_bytes(self.PAYLOAD)
+            with self._pinned(self.PAYLOAD), mock.patch.object(self.renderer.subprocess, "run") as run:
                 result = self.renderer.ensure_mermaid_asset(assets_dir)
 
         run.assert_not_called()
         self.assertTrue(result["available"])
         self.assertEqual(result["attempts"], [])
+
+    def test_cached_asset_with_another_digest_is_downloaded_again(self):
+        # 고정 이전에 받은 다른 버전이 남아 있으면 그대로 쓰지 않고 고정 버전을 다시 받는다.
+        with tempfile.TemporaryDirectory() as temporary:
+            assets_dir = Path(temporary)
+            (assets_dir / "mermaid.min.js").write_bytes(b"y" * 600_000)
+            with self._pinned(self.PAYLOAD), mock.patch.object(self.renderer.shutil, "which", return_value="curl"):
+                with mock.patch.object(
+                    self.renderer.subprocess, "run", side_effect=self._fake_run_writing(self.PAYLOAD)
+                ) as run:
+                    result = self.renderer.ensure_mermaid_asset(assets_dir)
+
+            run.assert_called_once()
+            self.assertTrue(result["available"])
+            self.assertEqual((assets_dir / "mermaid.min.js").read_bytes(), self.PAYLOAD)
+
+    def test_download_with_wrong_digest_is_rejected(self):
+        # 크기가 충분해도 고정 버전과 다른 파일은 브라우저에서 실행할 자산으로 쓰지 않는다.
+        with tempfile.TemporaryDirectory() as temporary:
+            assets_dir = Path(temporary) / "assets"
+            with self._pinned(self.PAYLOAD), mock.patch.object(self.renderer.shutil, "which", return_value="curl"):
+                with mock.patch.object(
+                    self.renderer.subprocess, "run", side_effect=self._fake_run_writing(b"z" * 600_000)
+                ):
+                    result = self.renderer.ensure_mermaid_asset(assets_dir)
+
+            self.assertFalse(result["available"])
+            self.assertFalse((assets_dir / "mermaid.min.js").exists())
+            self.assertEqual(result["attempts"][-1]["phase"], "verify")
 
     def test_missing_curl_records_attempt_without_raising(self):
         with tempfile.TemporaryDirectory() as temporary:

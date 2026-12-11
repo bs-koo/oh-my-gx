@@ -1,4 +1,4 @@
-# 프로젝트 루트 .dev 공유 예외와 Codex 세션 파일 보호
+# 프로젝트 루트 .dev 공유 예외와 실행 중 파일(질문·검증 증거·위험 수용 토큰·시각화 출력·워크트리) 보호
 !/.dev/
 !/.dev/**
 /.dev/*/pending-question.json
@@ -9,3 +9,7 @@
 /.dev/*/auto-stash.txt
 /.dev/*/logs/
 /.dev/*/evidence/
+/.dev/*/verify-risk-accepted
+/.dev/*/visual/
+/.dev/architecture/
+/.dev/worktrees/

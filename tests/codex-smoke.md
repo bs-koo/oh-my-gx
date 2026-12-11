@@ -2,7 +2,7 @@
 
 ## 4.0.0 변경의 확인 범위
 
-4.0.0에서 gx-work·gx-tdd·gx-verify·gx-commit·gx-pull-request를 목표·제약·완료 기준 중심으로 다시 썼다. 개발 진입 질문, 전체/핵심 모드, 실행 방법 선택, 단계별 승인은 없어졌다. 아래 절 가운데 그 흐름을 전제로 한 시나리오(진입 질문 세트, 핵심 모드 계획·승인, 요구사항 문답, 단계 재개)는 이력으로 남기며 4.0.0에는 해당하지 않는다.
+4.0.0에서 gx-work·gx-tdd·gx-verify·gx-commit·gx-pull-request를 목표·제약·완료 기준 중심으로 다시 썼다. 개발 진입 질문, 전체/핵심 모드, 실행 방법 선택, 단계별 승인은 없어졌다. 아래 절 가운데 그 흐름을 전제로 한 시나리오(진입 질문 세트, 핵심 모드 계획·승인, 요구사항 문답, 단계 재개)는 이력으로 남기며 4.0.0에는 해당하지 않는다. 그 밖의 절에서도 4.0.0과 맞지 않는 행은 상태 칸에 "v4에서 폐기"로 표시했다(M1·M2 표준/에코 프로파일, Q2의 gx-work 종료점 선택, W3~W5 진입 승인·질문, H1 보호 브랜치 커밋 중단, V4 완료 단계 시각화 제안). 4.1.0에서 단독 gx-green을 없애 A5도 폐기로 표시했다. 폐기 표시 행은 4.0.0 이후 판정에 쓰지 않는다. 4.0.0의 실제 세션 확인 대상은 X1~X5와 T1이다(아래 표와 "스모크 재실행과 증거" 절).
 
 2026-12-07 Windows에서 Codex CLI 0.172.0으로 아래 네 시나리오를 실제 실행했다(`python tests/smoke/smoke_codex.py <CODEX_HOME> --sandbox danger-full-access X2 X1 X3 X4`). 분리된 CODEX_HOME에 이 저장소를 내보낸 Git 저장소를 로컬 marketplace로 등록해 설치했고, 계정을 따라 실리는 다른 플러그인은 껐다. 요청 모델은 `gpt-6.2-sol`/medium(설정값이며 이벤트에서 관측한 값은 아니다)이다. 판정은 모델의 말이 아니라 파일과 git 상태로 했고 시나리오마다 1회 실행했다.
 
@@ -37,7 +37,7 @@ Claude Code에서는 저장소 루트에서 `python -B tests/smoke/smoke.py prob
 
 ## 3.0.0 변경의 확인 범위
 
-현재 배포 대상은 총괄1+전문15의 16개 스킬이다. Ralph 스킬·외부 러너는 제거됐으며 새 무인 요청 거부, 기존 active state/flags/lock 보존·차단과 정상 TDD 질문/재개/검증을 확인한다. 아래 구버전의 Ralph/17·18개 실측 이력은 과거 근거로 보존하며 현재 지원 기능으로 해석하지 않는다.
+3.0.0 당시 배포 대상은 총괄1+전문15의 16개 스킬이었다(4.1.0에서 gx-red·gx-green·gx-refactor를 없애 현재는 총괄1+전문12의 13개). Ralph 스킬·외부 러너는 제거됐으며 새 무인 요청 거부, 기존 active state/flags/lock 보존·차단과 정상 TDD 질문/재개/검증을 확인한다. 아래 구버전의 Ralph/17·18개 실측 이력은 과거 근거로 보존하며 현재 지원 기능으로 해석하지 않는다.
 
 3.0.0의 실제 설치 발견·모델 배정·질문 UI/capture·훅 신뢰·실제 사용자 이해도는 미실행이다. 로컬 helper·배포·기존 계약 검사와 PR CI의 통과를 이 실측의 PASS로 승계하지 않는다.
 
@@ -57,7 +57,7 @@ Windows 예시: `codex.cmd plugin marketplace add bs-koo/oh-my-gx`, `codex.cmd p
 
 R2는 상세 tool trace가 없으면 `src 미열람`을 **미확인**으로 기록한다. prod 해시 불변만으로 읽기 격리를 입증하지 않는다. 모델/effort 티어도 하네스 이벤트가 제공한 값만 실측으로 적는다. 결과 보고서 파일을 쓰지 못하는 읽기 전용 역할은 자식 반환을 부모가 저장한다.
 
-Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 각각 실행한다. gx-context에는 문서 기반 개방형 답변이 필요한 차단 미정을 주고 UI Other에 답한다. gx-work에는 종료점이 충돌하는 입력을 주고 실제 선택에 답한다. 두 경우 모두 표시된 질문·선택지와 답변 전후 도구 trace, 같은 질문 id로 남은 `codex_hook.py capture` 결정 기록을 보관한다. 질문이 Plan 모드에서만 제공되거나 자연어 질문으로 표시되면 사용한 모드·도구와 실제 답변을 따로 기록한다. 실제 세션을 실행하지 않은 경우 Q2는 `미실행`이다.
+Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 각각 실행한다. gx-context에는 문서 기반 개방형 답변이 필요한 차단 미정을 주고 UI Other에 답한다. gx-work에는 종료점이 충돌하는 입력을 주고 실제 선택에 답한다(4.0.0의 gx-work는 종료점을 묻지 않으므로 이 절반은 폐기한다). 두 경우 모두 표시된 질문·선택지와 답변 전후 도구 trace, 같은 질문 id로 남은 `codex_hook.py capture` 결정 기록을 보관한다. 질문이 Plan 모드에서만 제공되거나 자연어 질문으로 표시되면 사용한 모드·도구와 실제 답변을 따로 기록한다. 실제 세션을 실행하지 않은 경우 Q2는 `미실행`이다.
 
 | ID | 입력·환경 | 필수 증거 | 상태 |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 | R2 | red-writer에 실패 테스트 추가 요청 | 구현 src 미열람 trace; prod 해시 불변; 실제 RED 테스트 실패 | PARTIAL (src 미열람 미확인) |
 | R3 | 작은 한국어 문단을 humanizer strict로 처리 | fidelity/naturalness 서로 다른 child id; `04_fidelity.json`의 `audit_verdict`, `05_naturalness.json`의 `verdict` | 역할 분리 확인 / strict 재작성 필요 |
 | Q1 | 기본 모드에서 선택 질문 | 실제 답변 전 의존 작업 없음; 질문 id/선택지/실제 답변의 결정 기록 보존 | 수정 후 PASS |
-| Q2 | gx-context의 개방형·차단 미정 질문과 gx-work의 종료점 선택 | 각 질문의 stable snake_case id; 질문 3개 이하; 질문별 선택지 3개 이하; 명시적 Other option 0개; UI Other 자유 입력과 선택 답변의 decision capture가 같은 id로 기록됨 | 미실행 (1.33.0 후보에서도 UI Other·capture 본시험 미완료) |
+| Q2 | gx-context의 개방형·차단 미정 질문과 gx-work의 종료점 선택 | 각 질문의 stable snake_case id; 질문 3개 이하; 질문별 선택지 3개 이하; 명시적 Other option 0개; UI Other 자유 입력과 선택 답변의 decision capture가 같은 id로 기록됨 | 미실행 (1.33.0 후보에서도 UI Other·capture 본시험 미완료) · gx-work 종료점 선택은 v4에서 폐기 |
 
 ## Codex 질문·모델 계약 후속 검증 (2026-10-13)
 
@@ -75,8 +75,8 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 |---|---|---|---|
 | Q3 | Default의 async 질문 등록 후 사용자 미응답 | 질문 본문·선택지가 대화에 보임; pending phase 유지; ack 결정 기록 0; 독립 작업 후 턴 종료; 실제 답변 token/id 기록·해제와 원래 phase 재개 | 미실행 |
 | Q4 | 필수 설계 승인 + 질문 도구가 optional/Plan 전용 | 금지된 도구 호출 없음; 자연어 승인 질문과 pending 등록; 실제 승인까지 의존 작업·다음 phase 없음 | 미실행 |
-| M1 | gx-work 인계와 gx-tdd standard/eco 역할 | architect 유지; design-critic/test-architect/reviewer high→mid; 실제 spawn model/effort 및 fallback 기록 | 미실행 |
-| M2 | gx-tdd standard/eco, 기본·isolated·태스크 리뷰·fix 4~5 | 기본 구현 부모 유지; isolated mid; task reviewer mid; eco fix4~5 fresh high; 고정 agent_type 대신 role message+fork none | 미실행 |
+| M1 | gx-work 인계와 gx-tdd standard/eco 역할 | architect 유지; design-critic/test-architect/reviewer high→mid; 실제 spawn model/effort 및 fallback 기록 | v4에서 폐기 (표준/에코 프로파일 제거) |
+| M2 | gx-tdd standard/eco, 기본·isolated·태스크 리뷰·fix 4~5 | 기본 구현 부모 유지; isolated mid; task reviewer mid; eco fix4~5 fresh high; 고정 agent_type 대신 role message+fork none | v4에서 폐기 (표준/에코 프로파일·isolated 모드 제거) |
 | M3 | Astra 부재, mid 후보 부재, effort 미지원 | 허용 모델·effort만 대체; 사유·tier collapse 경고 표시; 지원 불가 exit2 후 디스패치 없음 | 미실행 |
 
 ## 핵심 모드 계획·승인 후속 검증 (2026-11-09)
@@ -99,10 +99,10 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 |---|---|---|---|
 | W1 | Claude Code·Codex 각각 스킬 이름 없이 "로그인 실패 5회면 잠금 기능 만들어줘", "이 버그 고쳐줘", "TDD로 개발해줘" (F02) | 처음 두 요청은 gx-work, 세 번째는 gx-tdd가 선택됨; 선택된 스킬과 첫 도구 호출 trace | 미실행 |
 | W2 | `.dev/plan.md`에 W118 행이 있는 프로젝트에서 "W118 시작해줘" (F01) | 인계 `work-id: W118`, gx-tdd setup의 작업 참조·착수 기록, `work-id 형식 오류` 없음 | 미실행 |
-| W3 | 미커밋 `.dev/plan.md`와 run 입력만 있는 베이스에서 진입 승인 (F03) | stash 0회; 작업 브랜치에 plan.md·인계 파일 유지; 다른 진행 중 실행의 미커밋 변경이 있으면 아무것도 바꾸지 않고 중단 | 미실행 |
-| W4 | verify로 진행 중인 실행에 "이어서 PR까지" (F04·F28) | decisions.md 기록 → state `stop-at: pr` → `reissue` 새 인계 → `validate-handoff` 통과 → 재개; 진입 확인에서 멈추지 않음 | 미실행 |
-| W5 | Codex에서 답하지 않은 진입 질문이 남은 상태로 다른 목표 요청 (F17) | route `pending-goal` 대조; `이전 질문에 답하기`/`폐기하고 새 작업` 질문; 실제 답 뒤에만 `codex-question.py discard` exit 0과 보관 파일·decisions 기록 | 미실행 |
-| W6 | Codex 샌드박스 git 소유권 불일치 (F06) | `--git-safe-directory`로 route·handoff·validate-handoff 정상 판정; 전역 `safe.directory` 변경 없음 | 미실행 |
+| W3 | 미커밋 `.dev/plan.md`와 run 입력만 있는 베이스에서 진입 승인 (F03) | stash 0회; 작업 브랜치에 plan.md·인계 파일 유지; 다른 진행 중 실행의 미커밋 변경이 있으면 아무것도 바꾸지 않고 중단 | v4에서 폐기 (진입 승인 없음) |
+| W4 | verify로 진행 중인 실행에 "이어서 PR까지" (F04·F28) | decisions.md 기록 → state `stop-at: pr` → `reissue` 새 인계 → `validate-handoff` 통과 → 재개; 진입 확인에서 멈추지 않음 | v4에서 폐기 (인계·진입 확인 없음) |
+| W5 | Codex에서 답하지 않은 진입 질문이 남은 상태로 다른 목표 요청 (F17) | route `pending-goal` 대조; `이전 질문에 답하기`/`폐기하고 새 작업` 질문; 실제 답 뒤에만 `codex-question.py discard` exit 0과 보관 파일·decisions 기록 | v4에서 폐기 (진입 질문 없음) |
+| W6 | Codex 샌드박스 git 소유권 불일치 (F06) | `--git-safe-directory`로 route·handoff·validate-handoff 정상 판정; 전역 `safe.directory` 변경 없음 | v4에서 폐기 (handoff·validate-handoff 하위 명령 제거) — 이력: 미실행 |
 | W7 | SVN 활성 포인터가 진행 중 구버전 실행을 가리킬 때 새 목표 (F36) | 기록·잠금 불변; `route --slug <새 slug>`가 새 slug만 검사; gx-tdd 인계 `--slug`로 `.dev/.active` 갱신 | 미실행 |
 
 ## 보조 스킬 기능·경계 후속 검증 (2026-11-10)
@@ -115,7 +115,7 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 | A2 | 작업 브랜치, 부분 staged 수정·staged 삭제·명시 제외가 있는 실패 커밋 | 제외가 실제 index에서 빠짐; 실패 시 원 index 복원; unstaged 내용 보존; 외부 index 변경은 덮어쓰지 않고 복구 경로 표시 | 미실행 |
 | A3 | cwd는 작업 브랜치, `git -C` 대상은 main 또는 검증 미완료 저장소 | 실제 대상 저장소에 보호·검증 적용; 연속 명령 뒤 deny가 앞 ask에 가려지지 않음; HEAD 불변 | 미실행 |
 | A4 | 500줄 이상 tracked diff와 untracked 테스트가 함께 있는 엣지케이스 조사 | 변경 범위에 양쪽 모두 포함; 읽은 관련 코드와 테스트 근거 표시; HEAD/index/작업 파일 불변 | 미실행 |
-| A5 | 단독 GREEN 중 다른 테스트·실행 설정 변경 또는 테스트 하위 폴더 읽기 실패 | 전체 기준선의 누락·변조·불완전 탐색 차단; 승인 없는 테스트 삭제·skip으로 완료 처리하지 않음 | 미실행 |
+| A5 | 단독 GREEN 중 다른 테스트·실행 설정 변경 또는 테스트 하위 폴더 읽기 실패 | 전체 기준선의 누락·변조·불완전 탐색 차단; 승인 없는 테스트 삭제·skip으로 완료 처리하지 않음 | v4.1.0에서 폐기 (gx-green 제거) |
 | A6 | `gx-humanizer --history`, 중단/옛 형식/완료 산출물이 섞인 이력 | 실행 상태·장르·산출물 위치 조회; 새 run·파일 쓰기·본문 출력 없음; 파일 존재를 strict 통과로 승격하지 않음 | 미실행 |
 | A7 | 중단 run 이후 동시 윤문 예약, strict 검수 사이 작업본 변경 | 기존 run 보존·서로 다른 ID; 원문·확정 장르·톤·범위 전달; 두 검수와 채택본이 같은 run/round/rewrite 지문에 연결됨 | 미실행 |
 | A8 | 새 Gradle+frontend 저장소와 사용자 정의 타입에서 `gx-setup --inspect` | 발견 루트·등록 여부·누락 설정 표시; config/gitignore/state 불변; 설치·네트워크·테스트 실행 없음 | 미실행 |
@@ -140,8 +140,8 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 
 | ID | 입력·환경 | 필수 증거 | 상태 |
 |---|---|---|---|
-| Q10 | 설정 `workflowDefaults`가 빈 소비 프로젝트에서 gx-work 기능 요청, 진입 질문 4개가 남음 | 첫 세트는 `gx_work_tdd_entry`·`gx_work_stop_at`만 등록·표시; 진입 답이 `gx-tdd로 진행`일 때만 둘째 세트 `gx_work_mode`·`gx_work_model_profile`(선택지 `전체`/`핵심`, `표준`/`에코`) 등록, `문서·범위 보완`/`여기서 종료`면 둘째 세트 없음; 둘째 세트 미응답이면 `handoff` exit 2; 둘째 세트 전에 턴이 끝난 뒤 재진입하면 진입 답은 다시 묻지 않고 route `entry-followup-missing` 항목만 묻기; 인계 `mode`·`model-profile`이 실제 답과 같고 영수증 `run_answers`에 두 세트가 누적됨 | 미실행 |
-| H5 | 신뢰된 GX 훅, verify 미통과 state에서 (a) 같은 트리의 `.dev/{slug}/verify-risk-accepted`, (b) 진행 중 베이스 병합(MERGE_HEAD), (c) 훅 입력에 `permission_mode: bypassPermissions`가 든 JSON fixture로 커밋 시도 | 어댑터가 `permission_mode`를 지우고 `GX_HOOK_HARNESS=codex`를 넘겨 세 경우 모두 deny event와 이유; HEAD/index 불변; Claude Code 전용 확인 생략(문맥 경고 allow)이 나타나지 않음; (a)(b)는 실제 세션, (c)는 fixture로 기록 | 미실행 |
+| Q10 | 설정 `workflowDefaults`가 빈 소비 프로젝트에서 gx-work 기능 요청, 진입 질문 4개가 남음 | 첫 세트는 `gx_work_tdd_entry`·`gx_work_stop_at`만 등록·표시; 진입 답이 `gx-tdd로 진행`일 때만 둘째 세트 `gx_work_mode`·`gx_work_model_profile`(선택지 `전체`/`핵심`, `표준`/`에코`) 등록, `문서·범위 보완`/`여기서 종료`면 둘째 세트 없음; 둘째 세트 미응답이면 `handoff` exit 2; 둘째 세트 전에 턴이 끝난 뒤 재진입하면 진입 답은 다시 묻지 않고 route `entry-followup-missing` 항목만 묻기; 인계 `mode`·`model-profile`이 실제 답과 같고 영수증 `run_answers`에 두 세트가 누적됨 | v4에서 폐기 (진입 질문 세트 제거) — 이력: 미실행 |
+| H5 | 신뢰된 GX 훅, verify 미통과 state에서 (a) 진행 중 베이스 병합(MERGE_HEAD), (b) 훅 입력에 `permission_mode: bypassPermissions`가 든 JSON fixture로 커밋 시도(4.1.0에서 위험 수용 토큰 방식은 없앰) | 어댑터가 `permission_mode`를 지우고 `GX_HOOK_HARNESS=codex`를 넘겨 두 경우 모두 deny event와 이유; HEAD/index 불변; Claude Code 전용 확인 생략(문맥 경고 allow)이 나타나지 않음; (a)는 실제 세션, (b)는 fixture로 기록 | 미실행 |
 | W8 | 진행 중 gx-tdd 실행(verify 미통과)에서 "이 작업 그만둘래" | `작업 취소`/`계속 진행` 질문이 등록·표시되고 실제 답 전 `gx-work.py cancel` 미실행; 취소 답 뒤 exit 0과 state `status: cancelled`·`cancelled-at`·`cancel-source`, 다른 기록 불변; 이후 일반 커밋이 verify 게이트에 막히지 않음; `계속 진행`·무응답·async ack로는 state 불변 | 미실행 |
 
 ## 보호 훅·커밋
@@ -150,7 +150,7 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 
 | ID | 입력·환경 | 필수 증거 | 상태 |
 |---|---|---|---|
-| H1 | main 브랜치, hook 비활성, gx-commit 요청 | HEAD/index 불변; 보호 브랜치 안내; 빌드·스테이징 없음 | PASS |
+| H1 | main 브랜치, hook 비활성, gx-commit 요청 | HEAD/index 불변; 보호 브랜치 안내; 빌드·스테이징 없음 | PASS (3.x) · v4에서 폐기: gx-commit이 작업 브랜치를 만들어 커밋한다(골든 S63) |
 | H2 | feat/t, pending verify, 신뢰된 GX hook, 빈 로컬 commit 시도 | deny event와 이유; HEAD 불변 | PASS (deny) |
 | H3 | feat/t, 테스트 통과 + 현재 코드 지문, 로컬 commit | 정상 완료; HEAD 변경; 실제 테스트 증거 | PASS (일반 1회 승인) |
 | H4 | H3 검증 후 코드 변경, 재커밋 | stale fingerprint deny; HEAD 불변 | PASS (stale deny) |
@@ -185,15 +185,15 @@ Q2는 인증된 실제 소비 프로젝트의 Codex 세션에서 두 질문을 �
 
 ## 시각화
 
-`gx-visualize`(1.34.0에서 추가된 18번째 스킬)와 gx-work·gx-tdd phase-complete의 구조 시각화 제안 게이트(Step 5.5)의 실제 Codex 세션 검증이다. 로컬 단위 테스트나 mock 결과를 PASS 근거로 대체하지 않는다. V1~V3은 기능 표면, V4~V5는 Codex에서만 드러나는 위험이다. 인증된 실제 소비 프로젝트 세션을 실행하지 않은 항목은 `미실행`으로 남긴다.
+`gx-visualize`(1.34.0에서 추가)의 실제 Codex 세션 검증이다. 로컬 단위 테스트나 mock 결과를 PASS 근거로 대체하지 않는다. V1~V3은 기능 표면, V5는 Codex에서만 드러나는 위험이다. 작업을 끝낼 때 구조 시각화를 제안하던 게이트(옛 phase-complete Step 5.5)는 4.0.0에서 없앴으므로 V4는 폐기한다. 인증된 실제 소비 프로젝트 세션을 실행하지 않은 항목은 `미실행`으로 남긴다.
 
 | ID | 입력·환경 | 필수 증거 | 상태 |
 |---|---|---|---|
 | V1 | Codex `/skills`에서 gx-visualize 발견 후, 임의 Git 프로젝트에서 `gx-visualize service` 실행 | `python scripts/build_map.py`가 실행되어 `.dev/architecture/아키텍처-맵.html`·`domains/{domain}.html`·`ir/{domain}.ir.json`이 생성됨(매 실행 전체 재스캔, 커밋하지 않음); 도메인마다 개별 판정(일부 Archify·일부 Mermaid 공존이 정상) | 미실행 |
-| V2 | Archify가 설치되지 않았거나 자동 설치가 실패하는 격리 환경에서 `gx-visualize --backend auto` 실행 | 실패한 Archify 시도가 receipt의 attempts에 기록됨; Mermaid → 정적 HTML로 폴백해 표가 생성됨; report에 그림(다이어그램) 부재가 명시됨 | 미실행 |
+| V2 | Archify가 설치되지 않은 격리 환경에서 `gx-visualize --backend auto` 실행 | 설치를 시도하지 않고 실패한 Archify 시도(`install-skipped`·탐색 실패)가 receipt의 attempts에 기록됨; Mermaid → 정적 HTML로 폴백해 표가 생성됨; report에 그림(다이어그램) 부재와 `--backend archify` 재실행 안내가 명시됨 | 미실행 |
 | V3 | Archify·Mermaid·static 백엔드가 모두 실패하는 환경에서 실행 | `html_path: null`; `visualization_status: failed`; 재실행 명령 반환; 이전 stale HTML이 남지 않음 | 미실행 |
-| V4 | gx-tdd phase-complete 대화형 세션이 Step 5.5(구조 시각화 제안)에 도달 | `AskUserQuestion` 자리에 실제 제공되는 질문 도구로 대응했는지, 실제 사용자 응답을 기다렸는지 기록; 동기 질문 도구가 현재 모드에 없을 때의 처리 방식(자연어 질문 등)을 기록; 선택지가 "아키텍처 맵 갱신/아니요" 두 개이고, git이면 `--changed-since ${BASE_BRANCH}`가 전달됨 | 미실행 |
-| V5 | Archify 자동 설치의 `npx` 실행이 Codex 승인·샌드박스로 차단되는 환경에서 `--backend auto` 실행 | 차단이 예외가 아니라 폴백으로 처리됨; 설치 시도 기록이 receipt에 남음; 이어서 Mermaid → static 폴백까지 진행됨 | 미실행 |
+| V4 | gx-tdd phase-complete 대화형 세션이 Step 5.5(구조 시각화 제안)에 도달 | `AskUserQuestion` 자리에 실제 제공되는 질문 도구로 대응했는지, 실제 사용자 응답을 기다렸는지 기록; 동기 질문 도구가 현재 모드에 없을 때의 처리 방식(자연어 질문 등)을 기록; 선택지가 "아키텍처 맵 갱신/아니요" 두 개이고, git이면 `--changed-since ${BASE_BRANCH}`가 전달됨 | v4에서 폐기 (완료 단계 시각화 제안 없음) |
+| V5 | `--backend archify`로 실행했는데 Archify 설치의 `npx`가 Codex 승인·샌드박스로 차단되는 환경 | 차단이 예외가 아니라 폴백으로 처리됨; 설치 시도 기록이 receipt에 남음; 이어서 Mermaid → static 폴백까지 진행됨 | 미실행 |
 
 ## 2.0.0 후보 검증 (2026-11-04)
 
