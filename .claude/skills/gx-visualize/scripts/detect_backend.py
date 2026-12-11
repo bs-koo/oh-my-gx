@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Detect a local GX visualization backend, installing Archify once if it is missing."""
+"""Detect a local GX visualization backend; install Archify once only when explicitly asked."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shlex
@@ -115,17 +116,18 @@ def _installed_archify_command() -> list[str] | None:
     return None
 
 
-def ensure_archify(command: Command | None = None) -> dict[str, Any]:
-    """Return a working Archify command, installing it once via npx if none is found.
+def ensure_archify(command: Command | None = None, *, install: bool = False) -> dict[str, Any]:
+    """Return a working Archify command; install it once via npx only when `install` is true.
 
     Detection targets `~/.agents/skills/archify/bin/archify.mjs` and its
-    `~/.claude/skills/archify` symlink -- never PATH. Success is judged by `doctor`,
-    never by the install command's exit code: `npx -y skills add tt-a1i/archify -g`
-    prints two unrelated PromptScript-harness failures and still exits 0
-    (docs/reports/2026-09-18-archify-ir-schema.md §1). Installation is attempted at
-    most once per call; a failure (network blocked, npx missing, doctor still failing
-    afterwards) returns `available: False` with the attempt recorded, never an
-    exception.
+    `~/.claude/skills/archify` symlink -- never PATH. The global install uses the
+    network, so callers pass `install=True` only when the user explicitly asked for
+    the archify backend; otherwise a missing Archify is recorded as `install-skipped`
+    and the caller falls back. Success is judged by `doctor`, never by the install
+    command's exit code (it can print unrelated failures and still exit 0).
+    Installation is attempted at most once per call; a failure (network blocked, npx
+    missing, doctor still failing afterwards) returns `available: False` with the
+    attempt recorded, never an exception.
     """
     attempts: list[dict[str, Any]] = []
 
@@ -138,6 +140,18 @@ def ensure_archify(command: Command | None = None) -> dict[str, Any]:
         resolved = _installed_archify_command()
     if resolved is not None and _archify_doctor_ok(resolved):
         return {"available": True, "command": resolved, "attempts": attempts}
+
+    if not install:
+        attempts.append(
+            {
+                "phase": "install-skipped",
+                "command": None,
+                "exit_code": None,
+                "stderr": "Archify가 설치되어 있지 않아 설치하지 않았습니다. "
+                "--backend archify를 명시하면 npx로 1회 전역 설치합니다.",
+            }
+        )
+        return {"available": False, "command": None, "attempts": attempts}
 
     # Resolve the executable through PATH the same way `node` (_installed_archify_command)
     # and `mmdc` (detect_backend) already do. A bare "npx" fails CreateProcess on Windows:
@@ -248,17 +262,19 @@ def detect_backend(
     }
 
 
-def main() -> int:
-    """CLI entry point matching SKILL.md:85 -- ensure_archify() first, then detect_backend().
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: ensure_archify() first, then detect_backend().
 
-    Running `python detect_backend.py` alone must reproduce the documented auto-install
-    flow: without this, the CLI only ever saw PATH/env Archify and never the
-    home-directory install, so the "install automatically if missing" decision never
-    actually ran when this script was invoked directly. Existing top-level keys
-    (`backend`, `reason`, `version`) keep their original meaning; `archify_install`
-    is additive.
+    The home-directory install is invisible to detect_backend() (it only sees
+    PATH/env), so ensure_archify() runs first. It installs only with
+    `--install-archify`. Existing top-level keys (`backend`, `reason`, `version`)
+    keep their original meaning; `archify_install` is additive.
     """
-    ensure_result = ensure_archify()
+    parser = argparse.ArgumentParser(description="GX 시각화 백엔드를 탐지합니다.")
+    parser.add_argument("--install-archify", action="store_true",
+                        help="Archify가 없으면 npx로 1회 전역 설치한다(네트워크 사용)")
+    args = parser.parse_args(argv)
+    ensure_result = ensure_archify(install=args.install_archify)
     archify_command = ensure_result["command"] if ensure_result["available"] else None
     result = detect_backend(archify_command=archify_command)
     result["archify_install"] = ensure_result

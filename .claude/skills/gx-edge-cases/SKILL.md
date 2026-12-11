@@ -1,12 +1,19 @@
 ---
 name: gx-edge-cases
-description: 구현이 끝난 코드에서 놓친 엣지케이스, 실패 경로, 회귀 테스트 누락을 조사해 달라고 할 때 사용한다. "엣지케이스 조사", "경계값 확인", "빠진 예외 케이스", "테스트가 놓친 동작" 요청에 적용한다.
+description: 구현이 끝난 코드에서 놓친 엣지케이스, 실패 경로, 회귀 테스트 누락을 조사해 달라고 할 때 사용한다. "엣지케이스 조사", "경계값 확인", "빠진 예외 케이스", "테스트가 놓친 동작" 요청에 적용한다. 특정 변경·기능 범위가 대상이며, 프로젝트 전반의 테스트 없는 파일·커버리지 진단은 gx-tech-debt를 쓴다.
 argument-hint: "[--base <ref>] [파일·기능·관심 사례]"
 allowed-tools:
   - Read
   - Glob
   - Grep
-  - Bash(git *)
+  # 읽기 전용 Git 조회만 사전 승인한다
+  - Bash(git --no-optional-locks status *)
+  - Bash(git --no-optional-locks rev-parse *)
+  - Bash(git --no-optional-locks merge-base *)
+  - Bash(git --no-optional-locks diff *)
+  - Bash(git --no-optional-locks ls-files *)
+  - Bash(git --no-optional-locks show *)
+  - Bash(git --no-optional-locks log *)
 ---
 
 # 구현 후 엣지케이스 조사
@@ -20,18 +27,20 @@ Codex에서는 [Codex 실행 규약](../gx-work/references/codex-runtime.md)을 
 ## 1. 조사 범위 잡기
 
 1. 지정한 파일·디렉토리를 우선한다. 기능이나 사례만 주어지면 변경 목록과 저장소 검색에서 관련 진입점과 테스트를 좁힌다. 파일이나 기능이 명확하면 Git 비교 기준 없이도 지정 범위를 조사할 수 있다.
-2. Git 프로젝트에서는 `git --no-optional-locks status --short`로 상태를 확인한다. 이어지는 Git 조회에도 `--no-optional-locks`를 적용한다. `--base <ref>`가 있으면 `rev-parse --verify --end-of-options '<ref>^{commit}'`으로 확정한 커밋을 `merge-base HEAD <커밋>`에 전달한다. 지정한 ref가 유효하지 않거나 공통 조상을 읽을 수 없으면 범위 오류를 알리고 해당 비교를 중단한다.
-3. 기준을 지정하지 않은 기능 브랜치에서는 다음 순서로 유효한 첫 기준을 쓴다.
+2. Git 프로젝트에서는 `git --no-optional-locks status --short`로 상태를 확인한다. 이어지는 Git 조회도 `git --no-optional-locks` 뒤에 `status`·`rev-parse`·`merge-base`·`diff`·`ls-files`·`show`·`log`만 붙여 실행하고, 브랜치 존재와 현재 브랜치도 `rev-parse`로 확인한다. `--base <ref>`가 있으면 `rev-parse --verify --end-of-options '<ref>^{commit}'`으로 확정한 커밋을 `merge-base HEAD <커밋>`에 전달한다. 지정한 ref가 유효하지 않거나 공통 조상을 읽을 수 없으면 범위 오류를 알리고 해당 비교를 중단한다.
+3. 기준을 지정하지 않은 기능 브랜치에서는 gx-pull-request가 대상 브랜치를 정하는 순서(아래 1~4)로 유효한 첫 기준을 쓴다.
    1. `.dev/{branch-slug}/state.md`의 `base`. 브랜치명의 `/`를 `-`로 치환한 경로를 읽고, `branch`가 적혀 있으면 현재 브랜치와 일치하는지 확인한다.
    2. `.claude/config.json`의 `conventions.baseBranch`.
-   3. `origin/HEAD`가 가리키는 ref, 로컬 `develop`, `main`, `master` 순서.
+   3. `main`, `master`, `develop` 중 하나만 있으면 그 브랜치.
+   4. 여럿이면 현재 브랜치가 갈라져 나온 쪽(`merge-base`가 가장 최근인 브랜치).
+   5. 셋 다 없으면 `origin/HEAD`가 가리키는 ref.
 
    기록된 브랜치명을 로컬에서 찾지 못하면 기존 `origin/<브랜치명>`도 확인한다. 현재 브랜치 자체와 그 원격 동명 브랜치는 후보에서 제외하고, 커밋과 HEAD의 공통 조상을 확인할 수 있을 때만 그 기준을 쓴다. 보호 브랜치, detached HEAD, 유효한 기준이 없는 경우에는 HEAD 이후 작업트리 변경을 조사한다. 첫 커밋 전에는 작업 상태에 표시된 파일을 조사한다.
-4. 저장소 루트에서 `diff --no-ext-diff --no-textconv <기준> -- <pathspec>`로 커밋과 인덱스·작업트리의 최종 변경을 함께 읽는다. `ls-files --others --exclude-standard -- <pathspec>`로 아직 추가하지 않은 파일도 확인한다. 기본 변경 목록에는 두 명령 모두 `':(exclude).dev'`를 적용하며, 첫 커밋 전의 작업 상태 목록에도 같은 제외 조건을 적용한다. 사용자가 `.dev` 안의 경로를 명시하면 그 경로를 조사한다. 삭제된 계약은 비교 시작점의 파일에서 읽는다. 범위가 비었으면 변경 기준이나 대상 경로가 필요하다고 보고한다. Git 외 프로젝트에서 대상이 없을 때도 파일이나 기능을 지정할 수 있다고 안내한다.
+4. 아래 `<기준>`은 위에서 정한 브랜치 자체가 아니라 그 브랜치와 HEAD의 공통 조상(`merge-base`) 커밋이다. 그래서 커밋된 변경은 `git diff <기준 브랜치>...HEAD`와 같은 시작점에서 읽고, 기준 브랜치에만 있는 커밋은 섞지 않는다. 저장소 루트에서 `diff --no-ext-diff --no-textconv <기준> -- <pathspec>`로 커밋과 인덱스·작업트리의 최종 변경을 함께 읽는다. `ls-files --others --exclude-standard -- <pathspec>`로 아직 추가하지 않은 파일도 확인한다. 기본 변경 목록에는 두 명령 모두 `':(exclude).dev'`를 적용하며, 첫 커밋 전의 작업 상태 목록에도 같은 제외 조건을 적용한다. 사용자가 `.dev` 안의 경로를 명시하면 그 경로를 조사한다. 삭제된 계약은 비교 시작점의 파일에서 읽는다. 범위가 비었으면 변경 기준이나 대상 경로가 필요하다고 보고한다. Git 외 프로젝트에서 대상이 없을 때도 파일이나 기능을 지정할 수 있다고 안내한다.
 
 ## 2. 실패 경로와 테스트 대조
 
-1. PRD, 수용 기준, 공개 API 계약과 기존 호출자에서 기대 동작을 확인한다. 파일이 있으면 관련 부분만 읽는다. `.dev` 문서도 조사 대상의 계약을 담고 있으면 직접 읽는다. 현재 구현의 동작만으로 요구사항을 추정하기 어려우면 확인할 정책을 적는다.
+1. 요구사항 원장(`context/{도메인}/status.md`), 작업 기록 `state.md`의 인수 기준과 `decisions.md`, 공개 API 계약과 기존 호출자에서 기대 동작을 확인한다. 파일이 있으면 관련 부분만 읽는다. `.dev` 문서도 조사 대상의 계약을 담고 있으면 직접 읽는다. 현재 구현의 동작만으로 요구사항을 추정하기 어려우면 확인할 정책을 적는다.
 2. 변경된 로직에 도달하는 호출 경로를 찾고 입력·초기 상태·사건 순서를 바꿔 따라간다. 직접 연관되는 항목을 택한다.
 
    | 바뀐 동작 | 확인할 상황 |

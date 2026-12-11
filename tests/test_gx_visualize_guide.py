@@ -39,7 +39,9 @@ class GxVisualizeGuideTests(unittest.TestCase):
         self.assertIn("Archify 사용 가능", guide)
         self.assertIn("Archify 없음", guide)
         self.assertIn("정적 HTML 폴백", guide)
-        self.assertIn("자동 설치를 시도합니다", guide)
+        # Archify 전역 설치는 사용자가 archify 백엔드를 명시했을 때만 한다(auto는 설치하지 않는다).
+        self.assertIn("`--backend archify`를 명시했을 때만", guide)
+        self.assertNotIn("자동 설치를 시도합니다", guide)
         self.assertIn("npx -y skills add tt-a1i/archify -g", guide)
 
     def test_guide_distinguishes_current_run_and_actual_display_capability(self):

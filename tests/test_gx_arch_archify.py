@@ -35,7 +35,7 @@ ARCHIFY_MJS = Path.home() / ".agents" / "skills" / "archify" / "bin" / "archify.
 
 
 def _fan_in_ir():
-    """kereb user 도메인 모양: API 8개가 서비스 하나로 모이고, 매퍼가 테이블 둘을 읽고 쓴다."""
+    """user 도메인 예시: API 8개가 서비스 하나로 모이고, 매퍼가 테이블 둘을 읽고 쓴다."""
     nodes = []
     for index in range(8):
         node = {
@@ -652,7 +652,7 @@ class ToArchifyTests(unittest.TestCase):
 
     def test_long_sublabel_widens_the_box(self):
         # sublabel은 6px까지만 줄고 그 아래로는 Archify가 문서를 거부한다.
-        ir = _ir_with_label("조회", technical="GET /adm/v1/reb/versions/{targetGrcodeCd}/download/by-building-pk")
+        ir = _ir_with_label("조회", technical="GET /api/v1/orders/{orderId}/items/{itemId}/attachments/download")
         c = self.to_archify(ir, "architecture")[NODE_KEY][0]
         self.assertGreaterEqual(c["size"][0] - 8, _text_units(c["sublabel"]) * 6 * 0.6)
 

@@ -162,7 +162,7 @@ AskUserQuestion(
 
 수정 후 원문 대비 변경률을 계산하여 안전장치를 적용한다.
 
-**변경률 산정:** 원문과 윤문본을 어절(공백 분리) 단위로 비교하여, 변경된 어절 수 ÷ 원문 전체 어절 수로 계산한다. 어절 단순 인덱스 비교는 앞부분 shift 시(어절 추가/삭제로 뒤 어절 위치가 밀릴 때) 변경률이 과대평가되므로, 추가/삭제/대체된 어절을 식별해 계산한다(LCS 알고리즘 완전 구현은 요구하지 않으며 가이드 수준이다). 정확 산출이 어려우면 보수적으로(높게) 추정하여 상한을 우선 적용한다.
+**변경률 산정:** 원문과 윤문본을 어절(공백 분리) 단위로 비교해 추가·삭제·대체된 어절 수 ÷ 원문 전체 어절 수로 계산한다. 위치만 밀린 어절은 바뀐 것으로 세지 않는다. 정확히 셀 수 없으면 높게 추정한다.
 
 - **30% 초과**: 경고를 출력한다. (`변경률 N%로 높습니다 — 과윤문 가능성을 확인하세요.`) 수정은 진행한다.
 - **50% 초과**: **강제 중단한다.** 수정본을 출력하지 않고 다음을 보고한다:
@@ -172,7 +172,7 @@ AskUserQuestion(
 
 ### Step 5: 결과 출력
 
-**audit 모드:**
+**audit 모드:** 감지 리포트를 인라인 출력하고, 예약한 run-id의 `.humanize/{run-id}/summary.md`에도 Write한다.
 ```
 ## 감지 리포트
 
@@ -186,9 +186,6 @@ AskUserQuestion(
 **rewrite 모드:**
 수정된 전체 텍스트 + 변경 요약 (적용된 패턴 코드 포함)을 출력한다.
 산출물도 저장한다: Step 2에서 예약한 run-id를 사용하여 윤문본을 `.humanize/{run-id}/final.md`에, 변경 요약을 `.humanize/{run-id}/summary.md`에 Write한다. 결과 단계에서 ID를 다시 산정하지 않는다.
-
-**audit 모드:**
-감지 리포트를 인라인 출력하되, 예약한 run-id의 `.humanize/{run-id}/summary.md`에 Write한다.
 
 **strict 모드:**
 아래 "strict 오케스트레이션"을 따른다. 최종본 + 검증 요약을 출력하고 단계별 산출물을 저장한다.
@@ -205,7 +202,7 @@ strict로 확정된 경우만 `Read("references/strict.md")`로 S1→S2(fidelity
 
 - 위치: 소비 프로젝트 cwd의 `.humanize/{run-id}/`
 - run-id: `YYYY-MM-DD-NNN` (오늘 날짜 + 최소 3자리 시퀀스, 999 다음은 1000). `gx-humanizer-run.py reserve`가 모든 예약·진행·실패·완료 경로를 사용된 ID로 보고 **mkdir 배타 예약**한다. summary 유무나 Glob의 조회 결과만으로 ID를 만들지 않는다. helper 실패 시 기존 경로에 Write하지 않고 중단한다.
-- `.humanize/`는 `.gitignore`에 등록되어 추적하지 않는다.
+- `.humanize/`를 `.gitignore`에 자동으로 넣지 않는다. 없으면 Step 1에서 경고한다. 원문 사본이 들어 있으므로 커밋하지 않도록 안내한다.
 - **경로 가드:** Write/Edit와 helper의 출력은 반드시 **예약된** `.humanize/{run-id}/` 하위 경로에만 둔다. reserve만 `.humanize/` 및 새 실행 디렉터리를 만들 수 있다. Bash는 설치 helper의 reserve/freeze-input/archive-round/archive-naturalness/safe/history와 읽기 전용 지문 확인에만 사용한다. 원본 파일을 직접 Edit하지 않는다. `run.json`·`input.json`·`01_input.txt`·`rounds/`의 보존본을 직접 수정하거나 다른 실행의 파일을 쓰지 않는다. helper는 Bash에서 python3, Windows PowerShell에서 UTF-8 환경의 python으로 호출한다.
 
 ### 모드별 산출 파일
@@ -223,7 +220,6 @@ strict로 확정된 경우만 `Read("references/strict.md")`로 S1→S2(fidelity
 | `05_naturalness.json` | - | - | O |
 | `rounds/NNN/` (윤문본·fidelity·안전본 근거) | - | - | O |
 
-- audit는 감지 리포트를 인라인 출력하되 `summary.md`는 남긴다.
 - 04_fidelity.json은 `oh-my-gx:humanizer-fidelity`가, 05_naturalness.json은 `oh-my-gx:humanizer-naturalness`가 저장한다. 나머지는 스킬이 저장한다.
 
 ---

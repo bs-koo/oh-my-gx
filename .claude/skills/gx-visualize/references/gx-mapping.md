@@ -2,19 +2,23 @@
 
 입력 수집기와 IR 작성자가 공유하는 논리 그룹의 정본이다. 실제 파일명이 다르면 문서 제목·공식 산출물 ID로 동등성을 확인하고, 확인 근거 없이 비슷한 파일을 대신 고르지 않는다.
 
+v4.0.0의 개발 기록은 현재 작업의 `state.md`(목표·계획·진행·검증 상태)와 `decisions.md`(팀 결정), 작업 계획 `.dev/plan.md`, 도메인 요구사항 원장 `context/{도메인}/status.md`다. `prd.md`·`design.md`·`codemap.md`·`summary.md`·`self-check.md`는 더 이상 기본으로 만들지 않는다. 이전 버전 기록이나 사용자가 직접 작성한 문서로 있으면 같은 그룹의 후보로 읽는다.
+
 ## 산출물에서 IR로
 
 | 논리 그룹 | 기본 파일·동등 산출물 | IR 변환 | 주 사용 view |
 |---|---|---|---|
-| `prd` | `prd.md`, AN-02 요구사항정의서 | `requirement` 노드와 공식 요구사항 ID | `trace` |
-| `design` | `design.md`, AN-03 기능명세서 | `function`, `service`, 명시된 `sequence` 관계 | `trace`, `impact`, `service`, `sequence` |
-| `codemap` | `codemap.md` | 파일 근거가 있는 service/screen/api/table 후보 | `impact`, `service` |
-| `state` | `state.md` | Phase·Gate·상태 노드 | `progress` |
-| `diff` | `diff.txt` | `added`, `removed`, `changed`, `moved` 관계 | `impact` |
+| `prd` | 요구사항 원장 `context/{도메인}/status.md`(FR·NFR ID와 문장), AN-02 요구사항정의서, 이전 버전·직접 작성한 `prd.md` | `requirement` 노드와 공식 요구사항 ID | `trace` |
+| `design` | 현재 작업 `state.md`의 계획·인수 기준, AN-03 기능명세서, 이전 버전·직접 작성한 `design.md` | `function`, `service`, 명시된 `sequence` 관계 | `trace`, `impact`, `service`, `sequence` |
+| `codemap` | 이전 버전의 `codemap.md` | 파일 근거가 있는 service/screen/api/table 후보 | `impact`, `service` |
+| `state` | 현재 작업 `state.md` | 목표·현재 진행(`current-step`)·검증 상태(`verify-status`)·종료점(`stop-at`) 노드. 이전 버전 기록이면 Phase·Gate 노드 | `progress` |
+| `decisions` | 현재 작업 `decisions.md` | 확정한 결정·적용 범위·남은 질문 근거 카드 | `progress` |
+| `plan` | `.dev/plan.md`에서 현재 작업(`work-id`) 행 | 작업 상태·선행 작업 노드 | `progress` |
+| `diff` | impact 실행 때 `git diff`로 만든 출력 폴더의 `impact.diff.txt`, 이전 버전의 `diff.txt` | `added`, `removed`, `changed`, `moved` 관계 | `impact` |
 | `DE-08` | DE-08 테이블정의서 | `table`·`data` 노드와 function의 데이터 관계 | `trace`, `service` |
 | `DE-13` | DE-13 단위테스트계획서 | `test` 노드와 `verifies` 관계 | `trace` |
-| `summary` | `summary.md` | 완료·미완료 근거 카드 | `progress` |
-| `self-check` | `self-check.md`, `trust-ledger.md` | 검증·Gate 근거 카드 | `progress` |
+| `summary` | 이전 버전의 `summary.md` | 완료·미완료 근거 카드 | `progress` |
+| `self-check` | 이전 버전의 `self-check.md`, `trust-ledger.md` | 검증·Gate 근거 카드 | `progress` |
 | `context` | 프로젝트 `context/`의 명시적 아키텍처 자료 | 확인된 경계·용어·관계 | `service` |
 | `call-evidence` | 설계서의 sequence, 코드·테스트의 명시된 호출 근거 | 순서 edge와 파일·라인 근거 | `sequence` |
 | `entrypoint-scan` (진입점 체인 스캔) | `scripts/scan_entrypoints.py`의 스캔 결과 | screen·api·service·repository·table 노드와 정적 관계 근거. 실제 호출 순서는 별도 확인 | `service` |
@@ -26,8 +30,8 @@
 | view | 필수 논리 그룹 | 보조 그룹 | 누락 처리 |
 |---|---|---|---|
 | `trace` | `prd`, `design`, `DE-08`, `DE-13` | `codemap` | 누락 그룹을 기록하고 확인 가능한 체인만 생성 |
-| `progress` | `state` | `summary`, `self-check` | 상태 정본이 없으면 failed, 보조 누락은 부분 표시 |
-| `impact` | `diff` | `codemap`, `design` | diff가 없으면 failed, 근거가 있는 변경만 표시 |
+| `progress` | `state` | `decisions`, `plan`, `summary`, `self-check` | 상태 정본이 없으면 failed, 보조 누락은 부분 표시 |
+| `impact` | `diff` | `codemap`, `design` | 실행 절차 1단계로 diff 근거를 만든다. 기준을 정하지 못해 만들 수 없으면 failed, 근거가 있는 변경만 표시 |
 | `service` | 진입점 체인 스캔(`entrypoint-scan`) | `context` | 스캔이 0개 노드면 failed; 런타임 토폴로지는 추정하지 않음 |
 | `sequence` | `design` 또는 `call-evidence` | `codemap` | 둘 다 없으면 failed; 호출 순서를 추정하지 않음 |
 

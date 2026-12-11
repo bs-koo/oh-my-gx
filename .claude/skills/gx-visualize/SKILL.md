@@ -20,12 +20,12 @@ gx-visualize <trace|progress|impact|service|sequence> [--input <path>] [--input-
 ```
 
 - 기본 백엔드: `auto`
-- 기본 출력: `${DEV_DIR}/visual/`; `DEV_DIR`가 없으면 프로젝트 안의 `.dev/{branch-slug}/visual/`
+- 기본 출력: `<dev-dir>/visual/`(기본은 `.dev/{branch-slug}/visual/`)
 - `--input`: 한 파일 또는 산출물 디렉터리. 생략하면 아래 입력 수집 계약을 적용한다.
-- `--input-path`는 반복 가능하며 호출자가 이미 확인한 개별 산출물 경로를 전달한다. 이 옵션은 기본 수집을 제한하지 않는다. 파이프라인 호출은 각 기존 파일에 한 번씩 사용한다.
-- `--dev-dir`: 현재 작업의 산출물 디렉터리. 파이프라인 호출은 `DEV_DIR`을 명시적으로 전달하며, 생략 시 기존 기본값 탐색을 사용한다.
+- `--input-path`는 반복 가능하며 호출자가 이미 확인한 개별 산출물 경로를 전달한다. 이 옵션은 기본 수집을 제한하지 않는다. 파일마다 한 번씩 쓴다.
+- `--dev-dir`: 현재 작업의 기록 디렉터리. 생략하면 Git은 `.dev/{브랜치명의 /를 -로 바꾼 값}/`, SVN은 `.dev/.active` 첫 줄의 작업 이름(없으면 `trunk`)으로 `.dev/{작업 이름}/`을 쓴다.
 - `--output`: 프로젝트 안의 출력 디렉터리. 외부 경로를 쓰려면 사용자의 명시적 경로가 있어야 한다.
-- `--project-root`: evidence 경로를 해석하고 가둘 명시적 프로젝트 루트. 파이프라인 호출은 항상 `PROJECT_ROOT`를 전달한다.
+- `--project-root`: evidence 경로를 해석하고 가둘 명시적 프로젝트 루트. 검증기·렌더러에 항상 같은 `PROJECT_ROOT`를 전달한다.
 - `--map-dir`: `service` 뷰의 출력 폴더. 기본값은 `.dev/architecture/`.
 - `--domain`: `service` 뷰에서 그 도메인만 다시 그린다. 생략하면 전 도메인을 그린다.
 - `--changed-since`: `service` 뷰에서 `<ref>`와 HEAD의 공통 조상 이후 새로 생기거나 바뀐 구조를 `[신규]`·`[변경]`으로 표시한다. 자세한 내용은 아래 "아키텍처 맵" 절을 읽는다.
@@ -48,21 +48,22 @@ view가 없는 자연어 요청은 다음 키워드로 정규화한다.
 
 - `변경 영향도` → `impact`
 - `구조`·`전체 구조`·`아키텍처` → `service`; `서비스 관계` → `service`
+- `작업 흐름` → `progress`; 그 밖의 `흐름`(`결제 흐름`·`호출 흐름`·`처리 흐름`) → `service`(기능 선택 화면에서 진입점별 흐름을 본다)
 - `호출 순서` → `sequence`
 - `진행` → `progress`; `상태` → `progress`
 - `추적` → `trace`; `요구사항` → `trace`
 
-일반적인 “시각화 포함”에 view 키워드가 없으면 현재 phase 기본값을 쓴다: `design` → `service`, `review` → `impact`, `그 외` → `progress`. 서로 다른 view를 가리키는 단서가 함께 있거나 현재 phase를 확인할 수 없어 모호하면 사용자에게 view를 질문하고 답을 기다린다.
+일반적인 “시각화 포함”에 view 키워드가 없으면 함께 요청한 일로 고른다: `계획`·`설계` → `service`, `리뷰`·`변경 확인` → `impact`, `그 외` → `progress`. 작업 기록(`state.md`)에는 단계(phase) 값이 없으므로 단계로 고르지 않는다. 서로 다른 view를 가리키는 단서가 함께 있거나, `그 외`인데 현재 작업의 `state.md`가 없어 모호하면 사용자에게 view를 질문하고 답을 기다린다.
 
 | view | 답할 질문 | 수집 그룹 | 지원 범위 |
 |---|---|---|---|
 | `trace` | 요구사항이 기능·데이터·테스트까지 연결됐는가? | `prd`, `design`, `DE-08`, `DE-13` | 1차 필수 |
-| `progress` | 현재 Phase·Gate·검증 상태는 무엇인가? | `state`, `summary`, `self-check` | 1차 필수 |
+| `progress` | 작업의 목표·현재 진행·검증 상태는 무엇인가? | `state`, `decisions`, `plan` | 1차 필수 |
 | `impact` | 변경이 무엇을 추가·삭제·변경·이동했는가? | `diff`, `codemap`, `design` | 1차 필수 |
 | `service` | 서비스·화면·API·테이블 관계는 무엇인가? | 코드 스캔(진입점 체인), 프로젝트 context | 1차 필수 |
 | `sequence` | 명시된 요청의 호출 순서는 무엇인가? | `design`, 명시된 호출 근거 | 후속 범위 |
 
-`sequence`는 후속 범위다. Archify의 `sequence.schema.json`은 `participants`·`messages`를 필수로 요구하고 `components`·`connections`·`layout`은 정의하지 않으므로, `service` 뷰가 쓰는 architecture 변환기를 그대로 재사용할 수 없다. 전용 participants/messages 변환기가 나오기 전까지 `sequence` 뷰는 Archify 시도 자체를 건너뛰고 폴백 백엔드(mermaid → static)로 렌더된다. 요구의 중심은 아키텍처 맵이므로 반쯤 완성된 sequence 변환기보다 정확한 architecture 맵을 우선했다.
+`sequence`는 후속 범위다. Archify sequence 스키마가 요구하는 `participants`·`messages` 변환기가 없어 Archify를 건너뛰고 mermaid → static으로 렌더한다.
 
 입력 근거가 부족하면 런타임 관계를 상상해서 완성하지 말고 `missing_inputs`를 보고한다. 상세 파일 후보와 IR 변환 규칙은 [GX 산출물 매핑](references/gx-mapping.md)을, 코드 근거 기반 진입점 체인 추출 규칙은 [진입점 체인 추출 규칙](references/entrypoint-rules.md)을 읽는다.
 
@@ -84,11 +85,11 @@ view가 없는 자연어 요청은 다음 키워드로 정규화한다.
 
 `trace`·`progress`·`impact`·`sequence` 뷰의 절차다. `service` 뷰는 아래 "아키텍처 맵" 절의 명령 하나로 끝난다.
 
-1. view와 옵션을 검증하고 입력을 수집한다.
+1. view와 옵션을 검증하고 입력을 수집한다. `impact`인데 `diff` 후보가 없으면 수집 전에 diff 근거를 만든다. 기준은 사용자가 말한 브랜치, 현재 작업 `state.md`의 `base`, config `conventions.baseBranch` 순으로 정하고, 정할 수 없으면 사용자에게 묻는다. Git은 `git diff --no-ext-diff <기준>...HEAD`로 커밋된 변경을 출력 폴더의 `impact.diff.txt`에 저장한다. 커밋하지 않은 변경도 포함하라는 요청이면 `git merge-base <기준> HEAD`로 구한 공통 조상과 작업 트리를 `git diff --no-ext-diff <공통 조상>`으로 비교하고, 추적하지 않는 새 파일은 `git ls-files --others --exclude-standard` 목록을 함께 적는다. SVN은 `svn diff` 결과를 저장한다. 저장한 파일을 `diff` 그룹 입력으로 쓴다. 변경 노드의 evidence는 바뀐 소스 파일의 실제 줄을 우선하고, 삭제된 내용처럼 현재 파일에 없는 근거만 `impact.diff.txt`의 줄을 쓴다.
 2. [IR 계약](references/ir-contract.md)에 맞춰 `{view}.json`을 만든다. 공식 ID와 한국어 표시명을 보존하고, 텍스트는 실제 파일·라인, XLSX/PDF는 실제 파일·locator를 쓴다.
 3. `scripts/validate_ir.py {view}.json --project-root <PROJECT_ROOT>`로 IR을 검증한다. renderer API와 CLI에도 같은 `project_root`를 전달한다. 실패하면 성공 HTML을 만들거나 이전 HTML을 재사용하지 않는다.
-4. 이 네 뷰는 Archify 적용 대상이 아니다. `auto`·`archify` 요청도 어댑터가 `not_applicable`을 기록하고 Mermaid → static 폴백으로 보낸다. 이를 위해 Archify를 따로 설치·탐지하지 않는다. service의 자동 설치·검증 절차는 [선택 어댑터 계약](references/archify-adapter.md)을 따른다.
-5. 렌더 명령은 `python scripts/render_archify.py <OUTPUT_DIR>/{view}.json <OUTPUT_DIR> --project-root <PROJECT_ROOT>`다(`<OUTPUT_DIR>`는 `--output` 또는 기본 출력 폴더). `--archify-command`는 생략한다. 이 어댑터는 view 적용 여부를 먼저 판단한다. 명시적 override는 테스트용이며 셸을 거치는 명령 문자열은 깨질 수 있다([선택 어댑터 계약](references/archify-adapter.md#archify-명령-계약)). 명시한 `mermaid` 또는 `static`은 `scripts/render_fallback.py`로 렌더링한다.
+4. 이 네 뷰는 Archify 적용 대상이 아니다. `auto`·`archify` 요청도 어댑터가 `not_applicable`을 기록하고 Mermaid → static 폴백으로 보낸다. 이를 위해 Archify를 따로 설치·탐지하지 않는다. service의 Archify 설치·검증 절차는 [선택 어댑터 계약](references/archify-adapter.md)을 따른다.
+5. 렌더 명령은 `python scripts/render_archify.py <OUTPUT_DIR>/{view}.json <OUTPUT_DIR> --project-root <PROJECT_ROOT>`다(`<OUTPUT_DIR>`는 `--output` 또는 기본 출력 폴더). `--archify-command`는 생략한다. 이 어댑터는 view 적용 여부를 먼저 판단한다. 명시적 override는 테스트용이며 셸을 거치는 명령 문자열은 깨질 수 있다([선택 어댑터 계약](references/archify-adapter.md#archify-명령-계약)). 명시한 `mermaid`·`static`은 `python scripts/render_fallback.py <OUTPUT_DIR>/{view}.json <OUTPUT_DIR> --backend <mermaid|static> --project-root <PROJECT_ROOT>`로 렌더링한다.
 6. HTML이 존재하고 비어 있지 않으며 IR·receipt의 view와 경로가 일치하는지 확인한다.
 7. 아래 출력 계약으로 결과를 보고한다. 전체 예시는 [trace 요청 예시](examples/trace-request.md)를 참고한다.
 
@@ -119,11 +120,11 @@ service를 선택했으면 일반 산출물 수집·실행 대신 `Read("referen
 - `validation_status`: `verified|fallback|failed`
 - `missing_inputs`: 정렬된 누락 논리 입력 목록
 
-저수준 validator/renderer receipt의 `valid|fallback|not_applicable|failed`는 [GX 산출물 매핑](references/gx-mapping.md)의 표에 따라 report의 `verified|fallback|failed`로 정규화한다 — `not_applicable`(Archify가 대상 view가 아니어서 애초에 시도하지 않음)도 `fallback`으로 올린다. `backend`는 요청값이나 최초 시도가 아니라 실제 HTML 생성자를 보고한다. `backend`가 `archify`가 아니면 실제 상황을 report에 명시한다 — `mermaid`는 `assets/mermaid.min.js`를 확보했을 때만 브라우저에서 실제 다이어그램을 그리고(소스는 `<details>`로 접어 함께 보존), 확보하지 못했거나 애초에 시도하지 않았으면(예: `sequence` 뷰) 소스 코드만 보여준다. `static`은 언제나 노드·관계 표만 보여준다.
+저수준 receipt의 `valid|fallback|not_applicable|failed`는 [GX 산출물 매핑](references/gx-mapping.md)의 영수증 상태 표대로 report의 `verified|fallback|failed`로 정규화한다. `backend`는 요청값이 아니라 실제 HTML 생성자다. `archify`가 아니면 표시 능력도 적는다. `mermaid`는 `assets/mermaid.min.js`를 확보했을 때만 그림을 그리고 아니면 소스만, `static`은 노드·관계 표만 보여 준다.
 
 ## 실패 계약
 
-- 다른 스킬의 작업 중에 부가로 호출된 시각화가 실패하면 `visualization_status: failed`, 실패 이유, receipt 경로를 기록하되 개발·리뷰·커밋 파이프라인은 실패시키지 않는다.
+- 한 요청에서 개발·리뷰와 함께 시각화를 요청했는데 시각화만 실패하면 `visualization_status: failed`, 실패 이유, receipt 경로를 보고하되 그 개발·리뷰·커밋 작업은 실패시키지 않는다.
 - 사용자가 “시각화만” 요청했거나 이 스킬을 직접 호출했다면 실패 이유, 누락 입력, 마지막 진단, 재실행 명령을 반환하고 시각화 호출 자체를 실패로 끝낸다. HTML 경로를 성공처럼 제시하지 않는다.
 - 폴백 HTML이 검증되면 `fallback`으로 성공 산출물을 반환하되 Archify 성공이라고 표현하지 않는다.
 - 모든 백엔드가 실패하면 stale HTML을 제거하고 `failed` receipt를 남긴다.

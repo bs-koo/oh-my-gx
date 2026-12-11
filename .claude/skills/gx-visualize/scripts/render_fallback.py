@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import importlib.util
 import json
@@ -487,26 +488,35 @@ def render(
 
 
 _MERMAID_ASSET_NAME = "mermaid.min.js"
-_MERMAID_ASSET_URL = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"
-# 실측 3.4MB(2026-09-21)에 한참 못 미치면 다운로드가 잘렸거나 오류 페이지를 받은
-# 것으로 본다 - 손상된 파일을 "확보 성공"으로 착각하지 않는다.
-_MERMAID_ASSET_MIN_BYTES = 500_000
+# 버전을 고정하고 받은 파일을 SHA-384로 대조한다. 고정하지 않으면 CDN이 주는 최신 11.x를
+# 검증 없이 브라우저에서 실행하게 된다. 버전을 올릴 때는 새 파일의 SHA-384를 함께 바꾼다.
+_MERMAID_ASSET_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"
+_MERMAID_ASSET_SHA384 = (
+    "10e5c1166737831e666febe7d2f3efbc6a80093a090f6e2185a717e58c7ef0d51442b1c895efd08b9060f68df32b05b6"
+)
+
+
+def _mermaid_asset_ok(path: Path) -> bool:
+    """고정 버전과 같은 파일인지 확인한다. 잘린 다운로드·오류 페이지·다른 버전은 거부한다."""
+    try:
+        return hashlib.sha384(path.read_bytes()).hexdigest() == _MERMAID_ASSET_SHA384
+    except OSError:
+        return False
 
 
 def ensure_mermaid_asset(assets_dir: Path | str) -> dict[str, Any]:
     """폴백 도메인들이 공유하는 `mermaid.min.js`를 `assets_dir`에 1회 확보한다.
 
-    Archify 자동 설치(detect_backend.ensure_archify)와 같은 결: 이미 받아 둔 자산이
-    있으면 재다운로드하지 않고(여러 도메인이 같은 assets_dir를 공유), 없으면 curl로
-    1회 내려받는다. 실패해도 예외를 던지지 않고 attempts에 시도를 기록만 한다 -
-    호출자는 `available`이 False면 `mermaid_asset_href` 없이 렌더해 지금까지처럼
-    소스만 보여주는 경로로 폴백한다(없는데 있는 척하지 않는다).
+    이미 받아 둔 자산이 고정 버전과 같으면 재다운로드하지 않고(여러 도메인이 같은
+    assets_dir를 공유), 아니면 curl로 1회 내려받아 SHA-384를 대조한다. 실패해도 예외를
+    던지지 않고 attempts에 시도를 기록만 한다 - 호출자는 `available`이 False면
+    `mermaid_asset_href` 없이 렌더해 소스만 보여주는 경로로 폴백한다(없는데 있는 척하지 않는다).
     """
     assets_dir = Path(assets_dir)
     target = assets_dir / _MERMAID_ASSET_NAME
     attempts: list[dict[str, Any]] = []
 
-    if target.is_file() and target.stat().st_size >= _MERMAID_ASSET_MIN_BYTES:
+    if target.is_file() and _mermaid_asset_ok(target):
         return {"available": True, "path": str(target), "attempts": attempts}
 
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -531,8 +541,13 @@ def ensure_mermaid_asset(assets_dir: Path | str) -> dict[str, Any]:
     attempts.append(
         {"phase": "download", "command": argv, "exit_code": result.returncode, "stderr": (result.stderr or "").strip()}
     )
-    if result.returncode != 0 or not tmp_path.is_file() or tmp_path.stat().st_size < _MERMAID_ASSET_MIN_BYTES:
+    if result.returncode != 0 or not tmp_path.is_file():
         tmp_path.unlink(missing_ok=True)
+        return {"available": False, "path": None, "attempts": attempts}
+    if not _mermaid_asset_ok(tmp_path):
+        tmp_path.unlink(missing_ok=True)
+        attempts.append({"phase": "verify", "command": None, "exit_code": None,
+                         "stderr": "내려받은 mermaid.min.js의 SHA-384가 고정 버전과 다릅니다"})
         return {"available": False, "path": None, "attempts": attempts}
 
     tmp_path.replace(target)

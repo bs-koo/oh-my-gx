@@ -25,7 +25,7 @@ def load_module(name, path):
 
 
 class EnsureArchifyInstallTests(unittest.TestCase):
-    """ensure_archify(): archify가 없으면 묻지 않고 npx로 1회 자동 설치한다.
+    """ensure_archify(): 기본은 설치하지 않고, install=True(--backend archify 명시)일 때만 npx로 1회 설치한다.
 
     실제 네트워크를 쓰지 않도록 `npx -y skills add tt-a1i/archify -g`는 가짜 실행 파일로
     대체한다 (_ARCHIFY_INSTALL_COMMAND monkeypatch) — 실제 npx를 호출하지 않는다.
@@ -78,7 +78,21 @@ class EnsureArchifyInstallTests(unittest.TestCase):
         with mock.patch.object(self.detector, "_ARCHIFY_CANDIDATES", (self._candidate(root),)):
             with mock.patch.object(self.detector, "_ARCHIFY_INSTALL_COMMAND", install_command):
                 with mock.patch.object(self.detector.shutil, "which", return_value=sys.executable):
-                    return self.detector.ensure_archify()
+                    return self.detector.ensure_archify(install=True)
+
+    def test_absent_archify_is_not_installed_without_explicit_request(self):
+        # auto 백엔드는 전역 설치(네트워크)를 하지 않는다. 설치 생략을 attempts에 남긴다.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with mock.patch.object(self.detector, "_ARCHIFY_CANDIDATES", (self._candidate(root),)):
+                with mock.patch.object(self.detector.shutil, "which", return_value=sys.executable):
+                    with mock.patch.object(self.detector.subprocess, "run") as run:
+                        result = self.detector.ensure_archify()
+
+        run.assert_not_called()
+        self.assertFalse(result["available"])
+        self.assertEqual([attempt["phase"] for attempt in result["attempts"]], ["install-skipped"])
+        self.assertIn("--backend archify", result["attempts"][0]["stderr"])
 
     def test_absent_archify_triggers_one_install_attempt(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -107,7 +121,7 @@ class EnsureArchifyInstallTests(unittest.TestCase):
                 ):
                     with mock.patch.object(self.detector.subprocess, "run") as run:
                         run.return_value = mock.Mock(returncode=1, stderr="")
-                        result = self.detector.ensure_archify()
+                        result = self.detector.ensure_archify(install=True)
 
         called_argv = run.call_args.args[0]
         self.assertEqual(called_argv[0], resolved_npx)
@@ -122,7 +136,7 @@ class EnsureArchifyInstallTests(unittest.TestCase):
             with mock.patch.object(self.detector, "_ARCHIFY_CANDIDATES", (self._candidate(root),)):
                 with mock.patch.object(self.detector.shutil, "which", return_value=None):
                     with mock.patch.object(self.detector.subprocess, "run") as run:
-                        result = self.detector.ensure_archify()
+                        result = self.detector.ensure_archify(install=True)
 
         run.assert_not_called()
         self.assertFalse(result["available"])
@@ -131,9 +145,9 @@ class EnsureArchifyInstallTests(unittest.TestCase):
         self.assertIn("npx", result["attempts"][0]["stderr"])
 
     def test_cli_entry_point_installs_then_detects_via_ensure_archify(self):
-        # 판정 P: SKILL.md:85는 `python detect_backend.py`를 그냥 실행하면 ensure_archify()를
-        # 거친다고 서술한다. __main__이 detect_backend()만 부르도록 되돌리면 archify_install
-        # 키가 아예 없거나 backend가 archify가 아니게 되어 이 테스트가 실패해야 한다.
+        # `--install-archify`를 준 CLI만 ensure_archify()로 설치하고 detect_backend()로 이어간다.
+        # __main__이 detect_backend()만 부르도록 되돌리면 archify_install 키가 아예 없거나
+        # backend가 archify가 아니게 되어 이 테스트가 실패해야 한다.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             install_command = self._write_installer(root, exit_code=0, create_bin=True)
@@ -142,7 +156,7 @@ class EnsureArchifyInstallTests(unittest.TestCase):
                     with mock.patch.object(self.detector.shutil, "which", return_value=sys.executable):
                         buffer = io.StringIO()
                         with contextlib.redirect_stdout(buffer):
-                            exit_code = self.detector.main()
+                            exit_code = self.detector.main(["--install-archify"])
 
         self.assertEqual(exit_code, 0)
         result = json.loads(buffer.getvalue())

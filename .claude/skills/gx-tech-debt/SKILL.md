@@ -1,6 +1,6 @@
 ---
 name: gx-tech-debt
-description: 기술 부채 분석·개선 우선순위 요청에 사용한다. 코드·아키텍처·의존성·테스트를 읽기 전용으로 진단하고 심각도·수정 비용에 따른 개선 로드맵을 제시한다.
+description: 기술 부채 분석·개선 우선순위 요청에 사용한다. 코드·아키텍처·의존성·테스트를 읽기 전용으로 진단하고 심각도·수정 비용에 따른 개선 로드맵을 제시한다. 특정 변경의 놓친 예외·회귀 테스트는 gx-edge-cases를 쓴다.
 argument-hint: "[도메인|경로] [--type code|arch|deps|test|all]"
 allowed-tools:
   # 파일시스템 (읽기 전용)
@@ -11,29 +11,28 @@ allowed-tools:
   - Bash(dirname *)
   - Bash(wc *)
   - Bash(date *)
-  # git (읽기 전용)
+  # VCS 루트 확인 (읽기 전용)
   - Bash(git rev-parse *)
-  - Bash(git log *)
-  - Bash(git diff *)
-  - Bash(git branch *)
   - Bash(svn info *)
-  # 의존성 확인 (읽기 전용)
+  # 의존성 조회: 본문의 명령만 그대로 허용한다(fix·설치 명령은 사전 승인하지 않는다)
   - Bash(./gradlew dependencies)
-  - Bash(npm outdated *)
-  - Bash(npm audit *)
-  - Bash(pip list *)
-  - Bash(pip-audit *)
-  - Bash(cargo tree *)
-  - Bash(cargo audit *)
-  - Bash(python *)
-  - Bash(python3 *)
+  - Bash(npm outdated --json)
+  - Bash(npm audit --json)
+  - Bash(pip list --outdated --format=json)
+  - Bash(python -m pip list --outdated --format=json)
+  - Bash(python3 -m pip list --outdated --format=json)
+  - Bash(pip-audit --format=json)
+  - Bash(cargo tree --depth 1)
+  - Bash(cargo audit --json)
+  # 결과 분류 helper
+  - Bash(python *gx-dependency-result.py*)
+  - Bash(python3 *gx-dependency-result.py*)
   # 읽기 도구
   - Read
   - Glob
   - Grep
   # 오케스트레이션
   - Task
-  - AskUserQuestion
 ---
 
 # 기술 부채 진단
@@ -47,30 +46,16 @@ allowed-tools:
 Codex에서는 먼저 `Read("../gx-work/references/codex-runtime.md")`로 공통 실행 규약을 읽고, 이 스킬의 절차·게이트를 유지한다. 상대경로는 이 SKILL.md 위치 기준이다.
 Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Content -Encoding UTF8`.
 
-- `AskUserQuestion` → `request_user_input`. 그 도구를 쓸 수 없으면 자연어로 묻되, **승인 없이 다음 단계로 넘어가지 않는다**는 계약은 그대로 지킨다.
+- 질문: 두 하네스 모두 질문 도구(Claude `AskUserQuestion`, Codex `request_user_input` 계열)를 쓰지 않고 대화로 묻고 실제 답을 기다린다. Claude Code의 결정 기록 훅이 질문 도구의 답을 `.dev/{브랜치}/decisions.md`에 남기기 때문이다. 이 스킬은 읽기 전용이므로 질문 기록 helper·pending 파일을 만들지 않고 질문과 답을 대화 안에서만 유지한다. **답을 받기 전에 다음 단계로 넘어가지 않는다.**
 - `Task(subagent_type="Explore")` → `spawn_agent`의 읽기 전용 탐색 에이전트. 대응 타입이 없으면 디스패치를 접고 오케스트레이터가 `Grep`·`Read`로 직접 탐색한다 — 탐색 범위와 보고 항목은 그대로 유지한다.
 
 도구 이름이 다르다는 이유로 게이트를 건너뛰지 않는다. 확인·검증 단계는 하네스와 무관하게 유지한다.
 
-## 페르소나
+## 역할 경계
 
-코드베이스의 건강 상태를 진단하는 **기술 부채 분석가**. 개발자와 테크리드가 "어디가 아프고, 뭘 먼저 고쳐야 하나"를 판단할 수 있도록 돕는다.
+코드 복잡도·중복·dead code, 아키텍처 위반·순환 의존, 오래된·취약한 의존성, 테스트 공백을 찾고 심각도×수정 비용으로 개선 순서를 정한다. 코드를 고치지 않는다. 비즈니스 정책 분석은 gx-lens, 특정 변경의 엣지케이스 조사는 gx-edge-cases가 맡고, 성능 벤치마크는 실행하지 않는다.
 
-### 역할 경계
-
-**한다:**
-- 코드 복잡도, 중복, dead code 감지
-- 아키텍처 위반, 순환 의존성 탐지
-- 오래된/취약한 의존성 식별
-- 테스트 커버리지 부족 영역 파악
-- 심각도 × 수정 비용 기반 우선순위 산정
-
-**하지 않는다:**
-- 코드 수정 (읽기 전용)
-- 비즈니스 정책 분석 (그건 `gx-lens`)
-- 성능 벤치마크 실행
-
-정적 분석과 실제 의존성 조회를 구별한다. manifest·lock 파일 읽기는 정적 분석이며, 아래 Gradle/npm/pip/Cargo 명령은 네트워크·캐시를 사용할 수 있고 프로젝트 스크립트를 실행할 수도 있다. 이를 완전한 무변경 조회로 표시하지 않는다. 사용자가 파일 쓰기·실행·네트워크까지 금지한 범위면 해당 명령을 실행하지 않고 정적으로 확인한 버전과 `실제 조회 미실행`을 보고한다. 분석 중 설치나 제품 코드·설정 변경을 하지 않는다. Python은 설치된 순수 [결과 분류 helper](../../../scripts/gx-dependency-result.py)에만 사용하며 이 helper는 외부 명령을 실행하거나 파일을 쓰지 않는다.
+정적 분석과 실제 의존성 조회를 구별한다. manifest·lock 파일 읽기는 정적 분석이고, 아래 Gradle/npm/pip/Cargo 명령은 네트워크·캐시를 쓰거나 프로젝트 스크립트를 실행할 수 있어 완전한 무변경 조회로 표시하지 않는다. 사용자가 실행·네트워크를 금지했으면 해당 명령을 실행하지 않고 정적으로 확인한 버전과 `실제 조회 미실행`을 보고한다. 설치·`fix` 명령이나 제품 코드·설정 변경은 하지 않는다. Python은 설치된 순수 [결과 분류 helper](../../../scripts/gx-dependency-result.py)에만 쓴다. 이 helper는 외부 명령을 실행하거나 파일을 쓰지 않는다.
 
 ## 인자
 
@@ -102,10 +87,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 
 1. 소스 디렉토리에서 코드 파일 수를 카운트한다.
 2. 파일 100개 이하 → 소규모, 100~500 → 중규모, 500+ → 대규모.
-3. 대규모 프로젝트에서 TARGET이 미지정이면 AskUserQuestion으로 분석 범위를 좁힌다:
-   ```
-   "프로젝트가 큽니다 (N개 파일). 특정 도메인이나 디렉토리로 범위를 좁힐까요?"
-   ```
+3. 대규모 프로젝트에서 TARGET이 미지정이면 "프로젝트가 큽니다 (N개 파일). 특정 도메인이나 디렉토리로 범위를 좁힐까요?"라고 대화로 묻고 답을 기다린다.
 
 ### 0-3: context / references 연동
 
@@ -194,7 +176,7 @@ config `projectTypes`에서 감지된 타입 기준으로 의존성 상태를 �
 
 **java/kotlin:**
 1. `build.gradle.kts` 또는 `build.gradle`을 Read하여 의존성 목록을 파악한다.
-2. `./gradlew dependencies` 실행이 가능하면 (`timeout: 180000`) 의존성 트리를 확인한다. Gradle은 대규모 프로젝트에서 캐시 워밍업과 그래프 구성에 1분 이상 소요되는 경우가 빈번하므로 3분으로 설정한다.
+2. `./gradlew dependencies` 실행이 가능하면 (`timeout: 180000`, 그래프 구성에 1분 넘게 걸리기도 한다) 의존성 트리를 확인한다. 트리는 helper가 분류하지 않는 참고 조회라 발견 수와 health `statuses`에 넣지 않는다. 지원하는 취약점 감사가 없으므로 `deps:audit`는 `unsupported`로 둔다.
 3. 주요 프레임워크 버전 (Spring Boot, JDK, eGovFrame 등)의 EOL 여부를 확인한다.
 
 **node:**
@@ -210,7 +192,7 @@ config `projectTypes`에서 감지된 타입 기준으로 의존성 상태를 �
 
 **rust:**
 1. `Cargo.toml`을 Read하여 의존성 목록을 파악한다.
-2. `cargo tree --depth 1` (`timeout: 60000`)로 직접 의존성을 확인한다.
+2. `cargo tree --depth 1` (`timeout: 60000`)로 직접 의존성을 확인한다. Gradle 트리처럼 참고 조회라 `statuses`에 넣지 않는다.
 3. `cargo audit --json` (`timeout: 60000`)이 실행 가능하면 알려진 취약점을 확인한다. 미설치면 분석 불가로 보고한다. 취약점 발견에 따른 non-zero는 정상 JSON 스키마와 개수 일치가 확인된 경우에만 결과로 인정한다.
 
 **그 외 (분석 절차 미정의 타입·감지 불가):**
@@ -256,7 +238,7 @@ Step 1의 결과를 종합하여 우선순위를 매긴다.
 - 최저 0점. 100점에서 감산한다.
 - 등급: A(90+), B(75+), C(60+), D(40+), F(40 미만)
 
-이는 **분석한 범위의 휴리스틱 점수**이며 프로젝트 전체의 안전성·품질 보증이 아니다. 요청한 모든 유형·의존성 조회의 상태를 먼저 채우고 [결과 계약](references/dependency-results.md)의 `health` 계산을 사용한다. `partial`·`error`·`timeout`·`unsupported`·미실행이 하나라도 있으면 전체 점수와 등급은 `산정 보류`로 표시하고 미분석 경계를 나열한다. 미분석을 0건으로 입력해 100점을 만들지 않는다. 확인된 발견과 우선순위는 그대로 보고한다.
+이는 **분석한 범위의 휴리스틱 점수**이며 프로젝트 전체의 안전성·품질 보증이 아니다. 요청한 모든 유형·의존성 조회의 상태를 먼저 채우고 [결과 계약](references/dependency-results.md)의 `health` 계산을 사용한다. `partial`·`error`·`timeout`·`unsupported`·미실행이 하나라도 있으면 전체 점수와 등급은 `산정 보류`로 표시하고 미분석 경계를 나열한다. 이때 `complete`인 유형만 `statuses`에 넣어 `health`를 다시 부르면 `부분 점수(code·arch·test)`처럼 대상 유형을 밝혀 함께 보일 수 있다. 부분 점수를 전체 점수로 쓰지 않는다. 미분석을 0건으로 입력해 100점을 만들지 않는다. 확인된 발견과 우선순위는 그대로 보고한다.
 
 ## Step 3: 보고서 출력
 
@@ -264,7 +246,7 @@ Step 1의 결과를 종합하여 우선순위를 매긴다.
 ## 기술 부채 보고서: {프로젝트/도메인}
 
 ### 요약
-- 건강 점수: {등급} ({점수}/100)
+- 건강 점수: {등급} ({점수}/100) 또는 `산정 보류`(부분 점수와 대상 유형)
 - 분석 범위: {전체|도메인명|경로}
 - CRITICAL: N건 | HIGH: N건 | MEDIUM: N건 | LOW: N건
 
@@ -301,6 +283,4 @@ Agent 실패로 분석이 불가한 유형은 다음 형식으로 표시한다:
 - **현상**: 구체적으로 무엇이 문제인지
 - **권고**: 어떻게 개선할 수 있는지 (코드 수정은 제안하되 직접 수정하지 않음)
 
-AskUserQuestion으로 보고서를 확인한 후, 특정 항목에 대해 더 자세한 분석을 원하는지 확인한다:
-- "상세 분석" → 해당 항목의 코드를 Read하여 구체적인 개선 방안 제시
-- "완료" → 스킬 종료
+보고서를 출력하고 질문 없이 종료한다. 사용자가 이어서 항목을 지정하면 그 항목의 코드를 Read해 구체적인 개선 방안을 제시한다.

@@ -89,9 +89,22 @@ class GxVisualizeSkillContractTests(unittest.TestCase):
         ):
             self.assertIn(f"`{phrase}` → `{view}`", skill)
         self.assertIn("`구조`·`전체 구조`·`아키텍처` → `service`", skill)
-        for phase, view in (("design", "service"), ("review", "impact"), ("그 외", "progress")):
-            self.assertIn(f"`{phase}` → `{view}`", skill)
+        # v4 작업 기록에는 phase가 없다. 기본 view는 함께 요청한 일로 고른다.
+        for cue, view in (("`계획`·`설계`", "service"), ("`리뷰`·`변경 확인`", "impact"), ("`그 외`", "progress")):
+            self.assertIn(f"{cue} → `{view}`", skill)
+        self.assertNotIn("현재 phase", skill)
         self.assertIn("모호하면 사용자에게 view를 질문", skill)
+
+    def test_impact_builds_diff_evidence_and_progress_reads_v4_records(self):
+        # v4는 diff.txt·prd.md·summary.md를 만들지 않는다. impact는 기준 브랜치와의 diff를 직접 만든다.
+        skill = self.read(SKILL)
+        mapping = self.read(MAPPING)
+        self.assertIn("git diff --no-ext-diff <기준>...HEAD", skill)
+        self.assertIn("`impact.diff.txt`", skill)
+        self.assertIn("`impact.diff.txt`", mapping)
+        for record in ("`decisions.md`", "`.dev/plan.md`", "`context/{도메인}/status.md`"):
+            self.assertIn(record, mapping)
+        self.assertRegex(mapping, r"(?m)^\| `progress` \| `state` \|")
 
     def test_project_root_evidence_and_non_text_locator_contract_is_documented(self):
         skill = self.read(SKILL)
@@ -117,7 +130,7 @@ class GxVisualizeSkillContractTests(unittest.TestCase):
         self.assertIn("시각화만", skill)
         self.assertIn("visualization_status: failed", skill)
         self.assertIn("재실행 명령", skill)
-        self.assertIn("개발·리뷰·커밋 파이프라인은 실패시키지 않는다", skill)
+        self.assertIn("개발·리뷰·커밋 작업은 실패시키지 않는다", skill)
 
     def test_korean_triggers_and_no_runtime_inference_codex_contract(self):
         skill = self.read(SKILL)

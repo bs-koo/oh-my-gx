@@ -1,6 +1,6 @@
 # Impact: 변경 동작과 영향 경계
 
-`--idea` 또는 명시적인 후속 변경 요청이 있을 때만 실행한다. `EXPLORE_RESULT`의 근거 계약·범위·읽기 전용 경계를 유지한다. 이 phase는 설계서 작성이나 개발 착수가 아니다.
+`IDEA_RAW`(`--idea` 또는 쿼리에 명시된 변경안)나 명시적인 후속 변경 요청이 있을 때만 실행한다. `EXPLORE_RESULT`의 근거 계약·범위·읽기 전용 경계를 유지한다. 이 phase는 설계서 작성이나 개발 착수가 아니다.
 
 ## 1. 변경을 한 문장으로 정의
 
@@ -24,7 +24,7 @@
 
 선택한 역할은 상위 SKILL의 하네스 매핑을 따른다. Claude는 필요한 `Task(subagent_type="oh-my-gx:architect")` 또는 `Task(subagent_type="oh-my-gx:security-auditor")`만 호출한다. Codex는 설치된 공통 runtime의 index·역할 본문·모델 정책을 읽고 현재 실제 스키마로 같은 태스크를 위임한다.
 
-Codex 모델 계산은 읽기 전용 예외의 `--pipeline standalone --capabilities -`를 사용한다. 현재 capabilities는 표준입력으로 전달하고 config override·allowlist·effort 검사를 유지한다. helper 결과와 실제 spawn 인자·agent_id·관측 모델은 대화에만 보관한다. `DEV_DIR`나 입력/디스패치 파일을 만들지 않는다.
+Codex 모델 계산은 읽기 전용 예외의 `--capabilities -`를 사용한다. 현재 capabilities는 표준입력으로 전달하고 config override·allowlist·effort 검사를 유지한다. helper 결과와 실제 spawn 인자·agent_id·관측 모델은 대화에만 보관한다. `DEV_DIR`나 입력/디스패치 파일을 만들지 않는다.
 
 역할마다 아래 태스크 전문을 전달한다.
 
@@ -32,8 +32,9 @@ Codex 모델 계산은 읽기 전용 예외의 `--pipeline standalone --capabili
 >
 > 프로젝트 루트/지침/제외 경로: `PROJECT_ROOT`와 `SCOPE`의 실제 값.
 > 요청: `IDEA_CONTEXT`의 아이디어·실제 보강 답변.
-> 의도 자료: 관련 문서 규칙 ID·파일:라인 또는 의도 미확인. PRD가 없으면 새 문서를 요구하거나 가상 요구사항을 만들지 마라.
-> 코드 맵: 담당 영향 경계의 R/E ID·업무 요약·심볼·파일:라인·기존 지문·한계만 전달한다. 전체 Explore 결과나 원본 소스를 반복해서 삽입하지 않는다.
+> 의도 자료: 관련 문서 규칙 ID·파일:라인 또는 의도 미확인. 요구사항 문서가 없으면 새 문서를 요구하거나 가상 요구사항을 만들지 마라.
+> 근거 포인터: 담당 영향 경계의 R/E ID·업무 요약·심볼·파일:라인·기존 지문·한계만 전달한다. 전체 Explore 결과나 원본 소스를 반복해서 삽입하지 않는다.
+> diff와 요구사항 문서는 없을 수 있다. 분석 대상은 위 요청과 근거 포인터다. "감사 대상 변경사항 없음"이나 입력 요청만으로 끝내지 마라.
 > 담당 질문: 선택 이유에 해당하는 구체적 경계와 추가로 확인해야 할 연결.
 > 출력: 아래 영향 항목 계약의 필드와 미확인/실패 범위를 반환하라. 파일로 저장하지 마라.
 

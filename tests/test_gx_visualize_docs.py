@@ -78,7 +78,7 @@ class GxVisualizePublicDocsTests(unittest.TestCase):
 
         self.assertIn("gx-visualize", readme)
         self.assertIn("docs/gx-visualize-guide.md", readme)
-        self.assertIn("GX 스킬 16개", readme)
+        self.assertIn("GX 스킬 13개", readme)
         guide = self.read(ROOT / "docs/gx-visualize-guide.md")
 
         for term in (
@@ -112,7 +112,7 @@ class GxVisualizePublicDocsTests(unittest.TestCase):
                 self.assertTrue(term in page, f"public visualization reference missing: {term}")
 
         self.assertIn('id="skills"', page)
-        self.assertEqual(len(list((ROOT / ".claude/skills").glob("gx-*/SKILL.md"))), 16)
+        self.assertEqual(len(list((ROOT / ".claude/skills").glob("gx-*/SKILL.md"))), 13)
 
         parser = BalancedHtmlParser()
         parser.feed(page)
