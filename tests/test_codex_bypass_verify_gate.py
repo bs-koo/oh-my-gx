@@ -80,16 +80,17 @@ class BypassVerifyGateTests(HookTargetFixture):
         token = self.root / ".dev/feat-a/verify-risk-accepted"
         token.write_text(f"tree: {fingerprint.split(':')[1]}\n", encoding="utf-8")
 
-    def test_risk_token_and_base_merge_skip_the_second_question_only_in_claude_code(self):
-        # M8·F6: 스킬이 실제 응답으로 받은 위험 수용(토큰)과 베이스 병합 커밋은 Claude Code에서 다시 묻지 않는다.
+    def test_risk_token_is_ignored_and_base_merge_defers_to_permission_flow(self):
+        # 훅은 위험 수용 토큰을 읽지 않는다 — 모델이 파일을 만들어 확인을 건너뛸 수 있었다. 이전 버전의 토큰이 남아도 묻는다.
         self.open_gate(self.root, "feat-a")
         self.write_token_for_current_tree()
-        output = self.run_guard("git commit -m wip", "default")
-        self.assertEqual(output.get("permissionDecision"), "allow")
-        self.assertIn("위험을 수용한", output.get("additionalContext", ""))
+        self.assertEqual(self.run_guard("git commit -m wip", "default").get("permissionDecision"), "ask")
         (self.root / ".dev/feat-a/verify-risk-accepted").unlink()
+        # F6: 베이스 병합 커밋은 Claude Code에서 묻지 않는다. allow는 bypassPermissions에서만 내고, 그 밖의 모드는
+        # 출력 없이 일반 권한 흐름에 맡긴다 — 같은 명령에 이은 다른 명령까지 승인하지 않게 한다.
         (self.root / ".git/MERGE_HEAD").write_text(self.git(self.root, "rev-parse", "HEAD").stdout, encoding="utf-8")
-        output = self.run_guard("git commit -m wip", "default")
+        self.assertEqual(self.run_guard("git commit -m wip", "default"), {})
+        output = self.run_guard("git commit -m wip", "bypassPermissions")
         self.assertEqual(output.get("permissionDecision"), "allow")
         self.assertIn("베이스 병합 커밋", output.get("additionalContext", ""))
         self.write_token_for_current_tree()

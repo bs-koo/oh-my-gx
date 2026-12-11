@@ -28,7 +28,7 @@
 
 커밋/PR 스킬 라우팅 규칙은 `.claude/rules/skill-routing.md`를 따른다.
 
-gx-tdd의 커밋·PR 검증은 대상 인덱스와 푸시할 HEAD를 각각 확인한다. 신뢰된 PreToolUse 훅(`pre-tool-guard.sh` G3)도 직접 `git commit` 시도를 검사한다. Claude Code의 위험 수용과 모드 예외는 gx-commit과 훅의 규약을 따르며, Codex에서는 사용자 확인만으로 검증 미통과를 우회하지 않는다. 훅이 실제로 실행됐는지는 설치·신뢰 상태로 확인한다.
+gx-tdd의 커밋·PR 검증은 대상 인덱스와 푸시할 HEAD를 각각 확인한다. 신뢰된 PreToolUse 훅(`pre-tool-guard.sh` G3)도 직접 `git commit` 시도를 검사한다. Python 3.10+가 있으면 gx-commit·gx-pull-request와 같은 `scripts/gx-verify-target.py check` 판정을 쓰고, 없을 때만 이전 bash 판정을 쓴다. 진행 중인 GX 작업이 있는 저장소의 detached HEAD 커밋은 막는다. Claude Code의 위험 수용은 gx-commit 도우미의 `commit` 액션에서만 받고(훅은 토큰을 읽지 않는다), 훅의 확인 생략은 bypassPermissions의 allow뿐이며 병합 마무리 커밋은 일반 권한 흐름에 맡긴다. Codex에서는 사용자 확인만으로 검증 미통과를 우회하지 않는다. 훅이 실제로 실행됐는지는 설치·신뢰 상태로 확인한다.
 
 ### 작업 상태와 최신 기준 확인
 
