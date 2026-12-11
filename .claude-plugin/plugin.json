@@ -1,7 +1,7 @@
 {
   "name": "oh-my-gx",
   "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다.",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "author": {
     "name": "bs-koo"
   },
@@ -25,11 +25,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/.claude/hooks/pre-tool-guard.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/pre-tool-guard.sh\""
           }
         ]
       }
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/.claude/hooks/capture-decision.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/capture-decision.sh\""
           }
         ]
       }

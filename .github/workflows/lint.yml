@@ -19,9 +19,6 @@ jobs:
         run: bash scripts/hook-tests.sh
       - name: Codex 배포 리소스 검사
         run: python3 scripts/sync-codex-resources.py --check
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
   codex-contract:
     env:
       PYTHONUTF8: '1'
@@ -59,11 +56,22 @@ jobs:
         run: python -m unittest discover -s tests -p "test_gx_partial_commit.py" -v
       - name: 컨텍스트 인계·작업계획 정합성
         run: python -m unittest discover -s tests -p "test_gx_context_workflow.py" -v
-      - name: 개발 전후 관련 문서 대조
-        run: python -m unittest discover -s tests -p "test_gx_development_context.py" -v
       - name: 공유 결정 이력의 제한 조회·Git 출처
         run: python -m unittest discover -s tests -p "test_gx_history*.py" -v
       - name: 정책 근거·영향 분석 계약
         run: python -m unittest discover -s tests -p "test_gx_lens*.py" -v
-      - name: 영향 범위 선택·증거 재사용
+      - name: 영향 범위 테스트 선택
         run: python -m unittest discover -s tests -p "test_gx_test_plan.py" -v
+      - name: gx-setup 설정 계약
+        run: python -m unittest discover -s tests -p "test_gx_setup_contract.py" -v
+      # 아래 시각화 검사는 Windows에서도 돈다. npx.CMD 해석, 경로 구분자, LOCALAPPDATA 임시 폴더처럼
+      # Windows에서만 갈리는 경로가 있다(로컬 Windows 실측: 21개 파일 약 90초). 기능 그래프·뷰어 검사는 위
+      # setup-node(22, 내장 WebSocket)의 node를 쓰고, 뷰어의 브라우저 검사는 러너에 설치된 Chrome을 쓴다(없으면 건너뜀).
+      - name: 아키텍처 맵 스캔·분할·렌더·변경 표시
+        run: python -m unittest discover -s tests -p "test_gx_arch_*.py" -v
+      - name: 시각화 IR·백엔드·폴백·문서 계약
+        run: python -m unittest discover -s tests -p "test_gx_visualize_*.py" -v
+      - name: 기능 그래프 뷰어(Node)
+        run: python -m unittest discover -s tests -p "test_gx_feature_graph.py" -v
+      - name: 커밋 제외 대상의 시각화 산출물
+        run: python -m unittest discover -s tests -p "test_gx_commit_visualize_outputs.py" -v

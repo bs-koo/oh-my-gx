@@ -24,12 +24,16 @@ jobs:
 
       - name: Check if tag already exists
         id: check_tag
+        # checkout은 기본으로 태그를 받지 않아(fetch-depth 1) 로컬 git rev-parse로는 기존 태그를 못 찾는다.
+        # 원격 태그를 직접 조회한다. --exit-code: 0=있음, 2=없음, 그 밖=조회 실패(릴리스를 만들지 않고 실패).
         run: |
-          if git rev-parse "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/${{ steps.version.outputs.tag }}" >/dev/null || rc=$?
+          case "$rc" in
+            0) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            2) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "원격 태그 조회 실패 (exit $rc)" >&2; exit 1 ;;
+          esac
 
       - name: Extract changelog for this version
         if: steps.check_tag.outputs.exists == 'false'
